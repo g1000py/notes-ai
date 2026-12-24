@@ -25,8 +25,8 @@ A IA usa o CLI que já está logado na conta do usuário, então não precisa de
 
 | motor | comando | conta | testado |
 |---|---|---|---|
-| `codex` (padrão) | `codex exec` em modo só-leitura | ChatGPT Plus | sim |
-| `claude` | `claude -p` | Claude | parcial: chamada e tratamento de erro ok, resposta ainda não verificada |
+| `codex` (padrão) | `codex exec` em modo só-leitura | ChatGPT Plus | sim (rascunho ~7 s, ata rápida ~20 s) |
+| `claude` | `claude -p` | Claude | sim (rascunho ~3,5 s, ata rápida ~30 s) |
 | `gemini` | `gemini -p` | Google | não |
 
 Na hora de organizar, o motor roda **dentro da pasta do projeto do Codex** que o usuário já usa (`pasta_projeto`), então enxerga o `AGENTS.md` e o RAG de lá. O Rascunho roda numa pasta vazia, para ser rápido.
