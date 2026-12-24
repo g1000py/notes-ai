@@ -1,5 +1,11 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
+
+// erros da interface vão para o log do app (só a mensagem técnica, nunca o texto das notas)
+const logErro = (msg) => fetch("/api/log", { method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ msg: String(msg).slice(0, 800) }) }).catch(() => {});
+window.addEventListener("error", (e) => logErro(`${e.message} @ ${(e.filename || "").split("/").pop()}:${e.lineno}`));
+window.addEventListener("unhandledrejection", (e) => logErro(`promessa: ${e.reason?.message || e.reason}`));
 const api = async (url, opts = {}) => {
   const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined });
@@ -321,6 +327,42 @@ $("#btn-ajustes").onclick = async () => {
   $("#ajustes").hidden = false;
 };
 $("#btn-ajuda").onclick = () => ($("#ajuda").hidden = false);
+
+// ---------- relatar problema ----------
+let suporte = { email: "", whatsapp: "" };
+async function abrirRelatorio() {
+  document.querySelectorAll(".sobre").forEach((s) => (s.hidden = true));
+  $("#txt-relatorio").value = "gerando…";
+  $("#relatorio").hidden = false;
+  const r = await api("/api/relatorio");
+  suporte = r;
+  $("#txt-relatorio").value = r.texto;
+  $("#rel-zap").hidden = !r.whatsapp;
+  $("#rel-email").hidden = !r.email;
+}
+async function copiarRelatorio() {
+  const t = $("#txt-relatorio");
+  try { await navigator.clipboard.writeText(t.value); }
+  catch { t.select(); document.execCommand("copy"); }
+}
+$("#btn-relatar").onclick = abrirRelatorio;
+$("#btn-relatar2").onclick = abrirRelatorio;
+$("#rel-copiar").onclick = async () => { await copiarRelatorio(); $("#rel-copiar").textContent = "Copiado ✓"; setTimeout(() => ($("#rel-copiar").textContent = "Copiar"), 2000); };
+// WhatsApp e e-mail: copia o relatório inteiro e abre a conversa; é só colar (Ctrl+V).
+// (o relatório é grande demais para ir inteiro dentro do link)
+$("#rel-zap").onclick = async () => {
+  await copiarRelatorio();
+  const txt = encodeURIComponent("Relatório do Notes AI (vou colar abaixo):");
+  await api("/api/abrir-link", { method: "POST", body: { url: `https://wa.me/${suporte.whatsapp.replace(/\D/g, "")}?text=${txt}` } });
+  status("relatório copiado: cole na conversa (Ctrl+V)");
+};
+$("#rel-email").onclick = async () => {
+  await copiarRelatorio();
+  const assunto = encodeURIComponent("Notes AI: problema");
+  const corpo = encodeURIComponent("Cole o relatório aqui (Ctrl+V):\n\n");
+  await api("/api/abrir-link", { method: "POST", body: { url: `mailto:${suporte.email}?subject=${assunto}&body=${corpo}` } });
+  status("relatório copiado: cole no e-mail (Ctrl+V)");
+};
 
 // ---------- claro / escuro (botãozinho flutuante) ----------
 function aplicarTema(t) {

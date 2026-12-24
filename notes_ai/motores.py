@@ -11,9 +11,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from . import config
+from .log import log
 
 _SEM_JANELA = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
 
@@ -37,7 +39,20 @@ def _rodar(cmd: list[str], prompt: str, cwd: Path, timeout: int) -> subprocess.C
         raise ErroMotor(f"demorou mais de {timeout}s") from e
 
 
-def perguntar(prompt: str, esforco: str = "low", usar_projeto: bool = False, timeout: int = 600) -> str:
+def perguntar(prompt: str, esforco: str = "low", usar_projeto: bool = False, timeout: int = 600,
+              etapa: str = "?") -> str:
+    inicio = time.time()
+    try:
+        texto = _perguntar(prompt, esforco, usar_projeto, timeout)
+    except ErroMotor as e:
+        log.error("motor falhou [%s] após %.1fs: %s", etapa, time.time() - inicio, str(e)[:500])
+        raise
+    log.info("motor ok [%s] %.1fs, prompt %d chars, resposta %d chars", etapa, time.time() - inicio,
+             len(prompt), len(texto))
+    return texto
+
+
+def _perguntar(prompt: str, esforco: str, usar_projeto: bool, timeout: int) -> str:
     cfg = config.carregar()
     motor = cfg["motor"]
     projeto = Path(cfg["pasta_projeto"]).expanduser()
@@ -66,7 +81,7 @@ def perguntar(prompt: str, esforco: str = "low", usar_projeto: bool = False, tim
 
         if not texto:
             detalhe = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
-            raise ErroMotor("sem resposta do motor: " + " | ".join(detalhe))
+            raise ErroMotor(f"sem resposta do motor {motor} (código {r.returncode}): " + " | ".join(detalhe))
         return texto
 
 

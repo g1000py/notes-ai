@@ -42,6 +42,11 @@ def main() -> None:
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("NotesAI.App")
     cfg = config.carregar()
+    from . import log as logmod
+    logmod.configurar()
+    # em segundo plano: coletar dados da máquina chama programas externos e atrasaria a abertura
+    threading.Thread(target=lambda: logmod.log.info(
+        "=== app aberto · %s", " · ".join(f"{k}: {v}" for k, v in logmod.maquina().items())), daemon=True).start()
     porta = int(cfg["porta"])
     url = f"http://127.0.0.1:{porta}/"
     ja_rodando = not _porta_livre(porta)

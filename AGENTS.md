@@ -15,6 +15,7 @@ Bloco de notas discreto para reuniões, com IA só sob comando. Leia o `README.m
 
 - Reuniões: `<pasta_projeto>/notes-ai/` (Markdown, uma pasta por reunião).
 - Ajustes, perfil e modelos: `%APPDATA%\NotesAI\` (`config.json`, `perfil.md`, `modelos/`).
+- Log: `%APPDATA%\NotesAI\logs\notes-ai.log`. Leia-o primeiro quando algo der errado. Ele registra tempos e erros, nunca conteúdo de reunião, e o código novo deve manter essa regra (ver `notes_ai/log.py`).
 
 ## Regra importante para integrações
 
@@ -48,7 +49,8 @@ Objetivo: trazer a versão nova do GitHub, manter as integrações locais e deix
    - `.venv\Scripts\python.exe -c "import notes_ai.servidor"` precisa rodar sem erro;
    - `.venv\Scripts\python.exe -m notes_ai.motores "diga oi em uma palavra"` precisa responder;
    - abra o app (`abrir.bat`) e confira se a janela aparece.
-7. **Relatar** em poucas linhas: versão nova (`git log -1 --oneline`), o que mudou, se as integrações continuam, o que foi ajustado no `config.json` e qualquer problema.
+7. **Conferir o log** (`%APPDATA%\NotesAI\logs\notes-ai.log`): erros recentes que a versão nova possa ter corrigido ou causado.
+8. **Relatar** em poucas linhas: versão nova (`git log -1 --oneline`), o que mudou, se as integrações continuam, o que foi ajustado no `config.json` e qualquer problema.
 
 ## Testar
 

@@ -5,6 +5,7 @@ import io
 from html import escape
 import json
 import threading
+import time
 import traceback
 import wave
 from pathlib import Path
@@ -15,12 +16,23 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, motores, prompts, storage, transcricao
+from . import config, log as logmod, motores, prompts, storage, transcricao
+from .log import log
 from .audio import gravador
 
 STATIC = Path(__file__).resolve().parent / "static"
 app = FastAPI(title="Notes AI")
+logmod.configurar()
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.middleware("http")
+async def registrar_erros(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        log.exception("erro inesperado em %s %s", request.method, request.url.path)
+        raise
 
 _trabalhos: dict[str, dict] = {}  # rid -> {"etapa": ..., "msg": ..., "erro": ...}
 _fila_pesada = threading.Lock()  # uma transcrição por vez (CPU)
@@ -137,11 +149,13 @@ def perguntar(rid: str, q: Pergunta):
     if not pergunta:
         raise HTTPException(400, "vazio")
     resposta = storage.buscar_glossario(pergunta)
-    if resposta is None:
+    if resposta is not None:
+        log.info("rascunho: resposta do glossário")
+    else:
         cfg = config.carregar()
         try:
             resposta = motores.perguntar(prompts.rascunho(pergunta, rid), esforco=cfg["esforco_rascunho"],
-                                         usar_projeto=False, timeout=90)
+                                         usar_projeto=False, timeout=90, etapa="rascunho")
         except motores.ErroMotor as e:
             raise HTTPException(502, str(e))
         resposta = " ".join(resposta.split())
@@ -158,13 +172,18 @@ def gravar(rid: str):
         raise HTTPException(409, "já está gravando")
     gravador.iniciar(rid, p / "audio.wav")
     storage.salvar_meta(rid, status="gravando")
+    log.info("gravação iniciada")
     return {"ok": True}
 
 
 @app.post("/api/parar")
 def parar():
     rid = gravador.rid
+    seg = gravador.segundos()
     gravador.parar()
+    if gravador.erro:
+        log.error("gravação com erro: %s", gravador.erro)
+    log.info("gravação parada após %ds", seg)
     if rid:
         storage.salvar_meta(rid, status="gravada")
     return {"ok": True, "erro": gravador.erro}
@@ -194,10 +213,12 @@ async def importar_audio(rid: str, arquivo: UploadFile = File(...)):
     try:
         duracao = await run_in_threadpool(converter)
     except Exception as e:  # noqa: BLE001
+        log.error("importação falhou (%s, %d bytes): %s", sufixo, tmp.stat().st_size if tmp.exists() else -1, e)
         raise HTTPException(400, f"não consegui ler esse áudio ({type(e).__name__})")
     finally:
         tmp.unlink(missing_ok=True)
     storage.salvar_meta(rid, status="gravada", audio_importado=arquivo.filename)
+    log.info("áudio importado: %s, %ds", sufixo, round(duracao))
     return {"ok": True, "segundos": round(duracao)}
 
 
@@ -246,8 +267,9 @@ def _organizar(rid: str) -> None:
     t = _trabalhos[rid]
     try:
         t.update(etapa="rapida", msg="organizando anotações")
+        log.info("organizar: início (notas %d chars)", len(storage.ler(rid, "notas.md")))
         texto = motores.perguntar(prompts.ata_rapida(rid), esforco=cfg["esforco_organizar"],
-                                  usar_projeto=cfg["usar_contexto_projeto"])
+                                  usar_projeto=cfg["usar_contexto_projeto"], etapa="ata rápida")
         storage.escrever(rid, "ata_rapida.md", texto.strip() + "\n")
         storage.salvar_meta(rid, rapida_editada=False)
 
@@ -262,9 +284,15 @@ def _organizar(rid: str) -> None:
             if not js.exists() or js.stat().st_mtime < wav.stat().st_mtime:
                 t.update(etapa="audio", msg="preparando áudio")
                 notas = storage.ler(rid, "notas.md")
+                dur = wav.stat().st_size / 32000
+                t0 = time.time()
                 falas = transcricao.processar(
                     wav, storage.termos_glossario(), transcricao.contar_presentes(notas),
                     progresso=lambda m: t.update(msg=m))
+                gasto = time.time() - t0
+                log.info("transcrição: áudio %ds em %ds (%.2fx), whisper %s, %d falantes, %d trechos",
+                         dur, gasto, gasto / max(dur, 1), cfg["whisper_modelo"],
+                         len({f.falante for f in falas}), len(falas))
                 storage.escrever(rid, "transcricao.json",
                                  json.dumps([f.__dict__ for f in falas], ensure_ascii=False, indent=1))
                 storage.salvar_meta(rid, falantes={})
@@ -277,7 +305,8 @@ def _organizar(rid: str) -> None:
         rotulos = sorted({f.falante for f in falas}, key=lambda r: (len(r), r))
         t.update(etapa="completa", msg="montando ata completa")
         texto = motores.perguntar(prompts.ata_completa(rid, transcricao.para_markdown(falas), rotulos),
-                                  esforco=cfg["esforco_completa"], usar_projeto=cfg["usar_contexto_projeto"])
+                                  esforco=cfg["esforco_completa"], usar_projeto=cfg["usar_contexto_projeto"],
+                                  etapa="ata completa")
         ata, sugestoes = _sep_falantes(texto)
         storage.escrever(rid, "ata_bruta.md", ata + "\n")
         m = storage.salvar_meta(rid, sugestoes=sugestoes, status="organizada", ata_editada=False)
@@ -286,6 +315,7 @@ def _organizar(rid: str) -> None:
         t.update(etapa="pronto", msg="")
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
+        log.exception("organizar falhou na etapa %s", t.get("etapa"))
         t.update(etapa="pronto", erro=str(e) or type(e).__name__, msg="")
 
 
@@ -343,6 +373,39 @@ def nomear(rid: str, nomes: dict[str, str]):
     _p(rid)
     storage.salvar_meta(rid, falantes={k: v.strip() for k, v in nomes.items() if v.strip()})
     _regerar_com_nomes(rid)
+    return {"ok": True}
+
+
+# ---------------- diagnóstico ----------------
+
+class ErroJs(BaseModel):
+    msg: str
+
+
+@app.post("/api/log")
+def erro_interface(e: ErroJs):
+    log.error("interface: %s", e.msg[:800])
+    return {"ok": True}
+
+
+@app.get("/api/relatorio")
+def relatorio():
+    cfg = config.carregar()
+    return {"texto": logmod.relatorio(), "email": cfg.get("email_suporte", ""),
+            "whatsapp": cfg.get("whatsapp_suporte", "")}
+
+
+class Link(BaseModel):
+    url: str
+
+
+@app.post("/api/abrir-link")
+def abrir_link(l: Link):
+    """Abre e-mail/WhatsApp no programa padrão (a janela do app não abre links sozinha)."""
+    import webbrowser
+    if not (l.url.startswith("mailto:") or l.url.startswith("https://wa.me/")):
+        raise HTTPException(400, "link não permitido")
+    webbrowser.open(l.url)
     return {"ok": True}
 
 

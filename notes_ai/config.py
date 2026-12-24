@@ -42,6 +42,9 @@ PADRAO = {
     "sempre_no_topo": False,
     # Nome no título da janela e na barra de tarefas. Para ninguém desconfiar, use algo neutro como "Notas".
     "nome_janela": "Notes AI",
+    # Para o botão "Relatar problema" (ficam aqui, fora do repositório público).
+    "email_suporte": "",
+    "whatsapp_suporte": "",  # só números, com DDI e DDD: 5511999999999
     "porta": 8765,
 }
 

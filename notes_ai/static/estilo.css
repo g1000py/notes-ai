@@ -83,3 +83,6 @@ nav { position: relative; }
 .ajuda-txt p { margin: 0 0 10px; }
 .ajuda-txt code { background: var(--hover); padding: 0 4px; border-radius: 4px; }
 .vazio-rasc { color: var(--fg3); font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px; line-height: 1.5; }
+#txt-relatorio { flex: 1; border: 1px solid var(--linha); border-radius: 6px; padding: 8px; font: 11.5px/1.45 Consolas, monospace; resize: none; color: var(--fg2); }
+.botoes-rel { display: flex; gap: 6px; flex-wrap: wrap; }
+#btn-relatar2 { align-self: flex-start; }

@@ -113,6 +113,20 @@
     <p><b>Resultado</b>: pode editar à vontade, como as notas. <b>Quem é quem</b> deixa você ouvir cada voz e dar nome (Falante 1 = João...). <b>Copiar</b> leva o texto para colar no ChatGPT, num e-mail etc.</p>
     <p><b>Assunto</b>: dê o mesmo assunto às reuniões do mesmo fornecedor ou projeto. Elas ficam juntas, e as anteriores ajudam a organizar a próxima.</p>
     <p><b>☰</b> abre todas as anotações, com busca por palavra e por data. <b>☾/☀</b> troca entre escuro e claro.</p>
+    <p><b>Deu algum problema?</b> <button id="btn-relatar" class="mini">Relatar problema</button></p>
+  </div>
+</div>
+
+<div id="relatorio" class="sobre" hidden>
+  <div class="sobre-topo"><b>Relatar problema</b><button class="ico fechar">✕</button></div>
+  <p class="dica">Este relatório mostra a versão do app, o computador e o que aconteceu por último.
+    Ele <b>não</b> inclui suas anotações, perguntas nem o que foi falado nas reuniões.
+    Copie e mande para quem cuida do app.</p>
+  <textarea id="txt-relatorio" readonly></textarea>
+  <div class="botoes-rel">
+    <button id="rel-copiar">Copiar</button>
+    <button id="rel-zap" hidden>Mandar no WhatsApp</button>
+    <button id="rel-email" hidden>Mandar por e-mail</button>
   </div>
 </div>
 
@@ -122,6 +136,7 @@
   <textarea id="txt-perfil"></textarea>
   <button id="btn-salvar-perfil">Salvar</button>
   <p id="info-ajustes" class="dica"></p>
+  <button id="btn-relatar2" class="mini">Relatar problema</button>
 </div>
 
 <script src="/static/editor.js"></script>
