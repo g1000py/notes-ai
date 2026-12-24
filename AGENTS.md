@@ -45,12 +45,20 @@ Objetivo: trazer a versão nova do GitHub, manter as integrações locais e deix
    - `whisper_threads`: 0 (automático) costuma bastar. Se o PC ficar travando durante a transcrição, use núcleos − 4.
    - Modelo novo do Whisper: baixe com `.venv\Scripts\python.exe -m notes_ai.baixar_modelos <modelo>`.
    - Campos novos que a versão nova trouxer em `config.PADRAO` entram sozinhos com o valor padrão. Só ajuste se fizer sentido para esta máquina.
-6. **Verificar**:
+6. **Ligar à pasta do projeto.** O app salva as reuniões e roda o "Organizar" dentro de `pasta_projeto` (no `config.json`). Ela precisa ser **a pasta do projeto do Codex onde o usuário pediu o "sincroniza"**, a mesma que tem o contexto e o RAG dele.
+   - Se `pasta_projeto` aponta para outro lugar ou para uma pasta que não existe, corrija para o caminho absoluto deste projeto.
+   - Se já havia reuniões na pasta antiga (`<pasta antiga>\notes-ai\`), **mova** a subpasta `notes-ai` para o projeto novo. Não apague nada.
+   - Confirme que `notes-ai/` não vai parar no Git de nenhum dos dois repositórios: se o projeto do usuário for um repositório Git, coloque `notes-ai/` no `.gitignore` dele, a menos que o usuário peça o contrário.
+7. **Contato de suporte.** Confira `email_suporte` e `whatsapp_suporte` no `config.json`.
+   - Se algum estiver vazio, **avise no relatório final**, em destaque: *"Falta configurar o contato de suporte (WhatsApp e e-mail de quem cuida do app). Sem isso, o botão Relatar problema só oferece Copiar."*
+   - Se o usuário passar os dados na conversa, preencha (`whatsapp_suporte`: só números, com DDI e DDD, ex. `5511999999999`).
+   - Esses dados ficam só no `config.json`, nunca no repositório.
+8. **Verificar**:
    - `.venv\Scripts\python.exe -c "import notes_ai.servidor"` precisa rodar sem erro;
    - `.venv\Scripts\python.exe -m notes_ai.motores "diga oi em uma palavra"` precisa responder;
    - abra o app (`abrir.bat`) e confira se a janela aparece.
-7. **Conferir o log** (`%APPDATA%\NotesAI\logs\notes-ai.log`): erros recentes que a versão nova possa ter corrigido ou causado.
-8. **Relatar** em poucas linhas: versão nova (`git log -1 --oneline`), o que mudou, se as integrações continuam, o que foi ajustado no `config.json` e qualquer problema.
+9. **Conferir o log** (`%APPDATA%\NotesAI\logs\notes-ai.log`): erros recentes que a versão nova possa ter corrigido ou causado.
+10. **Relatar** em poucas linhas: versão nova (`git log -1 --oneline`), o que mudou, se as integrações continuam, o que foi ajustado no `config.json` (incluindo a pasta do projeto), o aviso de contato de suporte se faltar, e qualquer problema.
 
 ## Testar
 
