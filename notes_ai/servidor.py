@@ -1,0 +1,359 @@
+"""API local (localhost) + interface. Uma janela só fala com isto."""
+from __future__ import annotations
+
+import io
+from html import escape
+import json
+import threading
+import traceback
+import wave
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import config, motores, prompts, storage, transcricao
+from .audio import gravador
+
+STATIC = Path(__file__).resolve().parent / "static"
+app = FastAPI(title="Notes AI")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+_trabalhos: dict[str, dict] = {}  # rid -> {"etapa": ..., "msg": ..., "erro": ...}
+_fila_pesada = threading.Lock()  # uma transcrição por vez (CPU)
+
+
+def _p(rid: str) -> Path:
+    try:
+        return storage.pasta(rid)
+    except (ValueError, FileNotFoundError):
+        raise HTTPException(404, "reunião não encontrada")
+
+
+@app.get("/")
+def index():
+    # O título da janela vem do ajuste nome_janela (pode ser algo neutro, tipo "Notas").
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    nome = config.carregar().get("nome_janela") or "Notes AI"
+    return HTMLResponse(html.replace("<title>Notes AI</title>", f"<title>{escape(nome)}</title>"))
+
+
+# ---------------- reuniões ----------------
+
+class Nova(BaseModel):
+    titulo: str = ""
+    assunto: str = ""
+
+
+@app.get("/api/reunioes")
+def listar():
+    return storage.listar()
+
+
+@app.post("/api/reunioes")
+def criar(n: Nova):
+    return {"id": storage.nova(n.titulo, n.assunto)}
+
+
+@app.get("/api/reunioes/{rid}")
+def abrir(rid: str):
+    p = _p(rid)
+    return {
+        "id": rid, "meta": storage.meta(rid), "notas": storage.ler(rid, "notas.md"),
+        "rascunho": storage.rascunho(rid), "ata_rapida": storage.ler(rid, "ata_rapida.md"),
+        "ata": storage.ler(rid, "ata.md"), "transcricao": storage.ler(rid, "transcricao.md"),
+        "tem_audio": (p / "audio.wav").exists(), "trabalho": _trabalhos.get(rid),
+    }
+
+
+class Texto(BaseModel):
+    texto: str
+
+
+@app.put("/api/reunioes/{rid}/notas")
+def salvar_notas(rid: str, t: Texto):
+    _p(rid)
+    storage.escrever(rid, "notas.md", t.texto)
+    return {"ok": True}
+
+
+class Ata(BaseModel):
+    vista: str  # rapida | completa
+    texto: str
+
+
+@app.put("/api/reunioes/{rid}/ata")
+def salvar_ata(rid: str, a: Ata):
+    """Ele pode corrigir a ata à mão. Marcamos como editada para não sobrescrever sem perguntar."""
+    _p(rid)
+    if a.vista == "rapida":
+        storage.escrever(rid, "ata_rapida.md", a.texto.rstrip() + "\n")
+        storage.salvar_meta(rid, rapida_editada=True)
+    elif a.vista == "completa":
+        storage.escrever(rid, "ata.md", a.texto.rstrip() + "\n")
+        storage.salvar_meta(rid, ata_editada=True)
+    else:
+        raise HTTPException(400, "vista inválida")
+    return {"ok": True}
+
+
+@app.post("/api/reunioes/{rid}/notas-beacon")
+async def salvar_notas_ao_fechar(rid: str, request: Request):
+    """Salvamento de última hora quando a janela fecha com edição pendente."""
+    _p(rid)
+    storage.escrever(rid, "notas.md", (await request.body()).decode("utf-8"))
+    return {"ok": True}
+
+
+@app.put("/api/reunioes/{rid}/meta")
+def salvar_meta(rid: str, n: Nova):
+    _p(rid)
+    return storage.salvar_meta(rid, titulo=n.titulo or "Sem título", assunto=n.assunto)
+
+
+@app.get("/api/busca")
+def buscar(q: str = "", de: str = "", ate: str = ""):
+    return storage.buscar(q, de, ate)
+
+
+@app.get("/api/assuntos")
+def assuntos():
+    return sorted({i["assunto"] for i in storage.listar() if i["assunto"]})
+
+
+# ---------------- rascunho ----------------
+
+class Pergunta(BaseModel):
+    pergunta: str
+
+
+@app.post("/api/reunioes/{rid}/rascunho")
+def perguntar(rid: str, q: Pergunta):
+    _p(rid)
+    pergunta = q.pergunta.strip()
+    if not pergunta:
+        raise HTTPException(400, "vazio")
+    resposta = storage.buscar_glossario(pergunta)
+    if resposta is None:
+        cfg = config.carregar()
+        try:
+            resposta = motores.perguntar(prompts.rascunho(pergunta, rid), esforco=cfg["esforco_rascunho"],
+                                         usar_projeto=False, timeout=90)
+        except motores.ErroMotor as e:
+            raise HTTPException(502, str(e))
+        resposta = " ".join(resposta.split())
+        storage.add_glossario(pergunta, resposta)
+    return {"itens": storage.add_rascunho(rid, pergunta, resposta)}
+
+
+# ---------------- gravação ----------------
+
+@app.post("/api/reunioes/{rid}/gravar")
+def gravar(rid: str):
+    p = _p(rid)
+    if gravador.gravando:
+        raise HTTPException(409, "já está gravando")
+    gravador.iniciar(rid, p / "audio.wav")
+    storage.salvar_meta(rid, status="gravando")
+    return {"ok": True}
+
+
+@app.post("/api/parar")
+def parar():
+    rid = gravador.rid
+    gravador.parar()
+    if rid:
+        storage.salvar_meta(rid, status="gravada")
+    return {"ok": True, "erro": gravador.erro}
+
+
+@app.post("/api/reunioes/{rid}/audio")
+async def importar_audio(rid: str, arquivo: UploadFile = File(...)):
+    """Importa um áudio pronto (mp3, m4a, ogg do WhatsApp, wav...) e converte para o formato interno."""
+    p = _p(rid)
+    if gravador.gravando and gravador.rid == rid:
+        raise HTTPException(409, "pare a gravação antes de importar")
+    sufixo = Path(arquivo.filename or "audio").suffix.lower() or ".bin"
+    tmp = p / f"importado{sufixo}"
+    with tmp.open("wb") as f:
+        while bloco := await arquivo.read(1 << 20):
+            f.write(bloco)
+
+    def converter() -> float:
+        import numpy as np
+        from faster_whisper.audio import decode_audio
+        amostras = decode_audio(str(tmp), sampling_rate=16000)
+        with wave.open(str(p / "audio.wav"), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+            w.writeframes((np.clip(amostras, -1, 1) * 32767).astype("<i2").tobytes())
+        return len(amostras) / 16000
+
+    try:
+        duracao = await run_in_threadpool(converter)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"não consegui ler esse áudio ({type(e).__name__})")
+    finally:
+        tmp.unlink(missing_ok=True)
+    storage.salvar_meta(rid, status="gravada", audio_importado=arquivo.filename)
+    return {"ok": True, "segundos": round(duracao)}
+
+
+@app.get("/api/status")
+def status():
+    return {"gravando": gravador.gravando, "rid": gravador.rid, "segundos": gravador.segundos(),
+            "nivel": round(gravador.nivel, 4), "erro": gravador.erro,
+            "trabalhos": {k: v for k, v in _trabalhos.items() if v.get("etapa") not in (None, "pronto")}}
+
+
+# ---------------- organizar ----------------
+
+def _sep_falantes(texto: str) -> tuple[str, dict]:
+    if "<<<FALANTES>>>" not in texto:
+        return texto.strip(), {}
+    ata, resto = texto.rsplit("<<<FALANTES>>>", 1)
+    try:
+        sug = json.loads(resto.strip().splitlines()[0])
+    except (json.JSONDecodeError, IndexError):
+        sug = {}
+    return ata.strip(), {k: v for k, v in sug.items() if isinstance(v, str) and v.strip()}
+
+
+def _aplicar_nomes(texto: str, nomes: dict[str, str]) -> str:
+    # do maior número para o menor, para "Falante 1" não pegar "Falante 12"
+    for rot in sorted(nomes, key=lambda r: -len(r)):
+        if nomes[rot].strip():
+            texto = texto.replace(rot, nomes[rot].strip())
+    return texto
+
+
+def _regerar_com_nomes(rid: str) -> None:
+    m = storage.meta(rid)
+    nomes = m.get("falantes", {})
+    falas = [transcricao.Fala(**f) for f in json.loads(storage.ler(rid, "transcricao.json", "[]"))]
+    if falas:
+        storage.escrever(rid, "transcricao.md", transcricao.para_markdown(falas, nomes))
+    # Ata editada à mão: troca os rótulos no texto dele, sem voltar à versão da IA.
+    base = storage.ler(rid, "ata.md") if m.get("ata_editada") else storage.ler(rid, "ata_bruta.md")
+    if base:
+        storage.escrever(rid, "ata.md", _aplicar_nomes(base, nomes))
+
+
+def _organizar(rid: str) -> None:
+    cfg = config.carregar()
+    t = _trabalhos[rid]
+    try:
+        t.update(etapa="rapida", msg="organizando anotações")
+        texto = motores.perguntar(prompts.ata_rapida(rid), esforco=cfg["esforco_organizar"],
+                                  usar_projeto=cfg["usar_contexto_projeto"])
+        storage.escrever(rid, "ata_rapida.md", texto.strip() + "\n")
+        storage.salvar_meta(rid, rapida_editada=False)
+
+        wav = storage.pasta(rid) / "audio.wav"
+        gravando_esta = gravador.gravando and gravador.rid == rid
+        if not wav.exists() or gravando_esta:
+            t.update(etapa="pronto", msg="versão completa quando parar de gravar" if gravando_esta else "")
+            return
+
+        with _fila_pesada:
+            js = storage.pasta(rid) / "transcricao.json"
+            if not js.exists() or js.stat().st_mtime < wav.stat().st_mtime:
+                t.update(etapa="audio", msg="preparando áudio")
+                notas = storage.ler(rid, "notas.md")
+                falas = transcricao.processar(
+                    wav, storage.termos_glossario(), transcricao.contar_presentes(notas),
+                    progresso=lambda m: t.update(msg=m))
+                storage.escrever(rid, "transcricao.json",
+                                 json.dumps([f.__dict__ for f in falas], ensure_ascii=False, indent=1))
+                storage.salvar_meta(rid, falantes={})
+            falas = [transcricao.Fala(**f) for f in json.loads(storage.ler(rid, "transcricao.json", "[]"))]
+
+        if not falas:
+            t.update(etapa="pronto", msg="áudio sem fala reconhecível")
+            return
+        storage.escrever(rid, "transcricao.md", transcricao.para_markdown(falas))
+        rotulos = sorted({f.falante for f in falas}, key=lambda r: (len(r), r))
+        t.update(etapa="completa", msg="montando ata completa")
+        texto = motores.perguntar(prompts.ata_completa(rid, transcricao.para_markdown(falas), rotulos),
+                                  esforco=cfg["esforco_completa"], usar_projeto=cfg["usar_contexto_projeto"])
+        ata, sugestoes = _sep_falantes(texto)
+        storage.escrever(rid, "ata_bruta.md", ata + "\n")
+        m = storage.salvar_meta(rid, sugestoes=sugestoes, status="organizada", ata_editada=False)
+        storage.escrever(rid, "ata.md", _aplicar_nomes(ata, m.get("falantes", {})) + "\n")
+        _regerar_com_nomes(rid)
+        t.update(etapa="pronto", msg="")
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        t.update(etapa="pronto", erro=str(e) or type(e).__name__, msg="")
+
+
+@app.post("/api/reunioes/{rid}/organizar")
+def organizar(rid: str):
+    _p(rid)
+    if _trabalhos.get(rid, {}).get("etapa") not in (None, "pronto"):
+        return {"ok": True, "ja_rodando": True}
+    _trabalhos[rid] = {"etapa": "fila", "msg": "começando", "erro": None}
+    threading.Thread(target=_organizar, args=(rid,), daemon=True).start()
+    return {"ok": True}
+
+
+# ---------------- falantes ----------------
+
+@app.get("/api/reunioes/{rid}/falantes")
+def falantes(rid: str):
+    _p(rid)
+    falas = [transcricao.Fala(**f) for f in json.loads(storage.ler(rid, "transcricao.json", "[]"))]
+    m = storage.meta(rid)
+    total = sum(f.fim - f.inicio for f in falas) or 1
+    por: dict[str, dict] = {}
+    for f in falas:
+        d = por.setdefault(f.falante, {"falante": f.falante, "tempo": 0.0, "exemplo": "", "_maior": 0.0})
+        d["tempo"] += f.fim - f.inicio
+        if f.fim - f.inicio > d["_maior"] and len(f.texto) > 15:
+            d.update(_maior=f.fim - f.inicio, exemplo=f.texto[:140])
+    saida = []
+    for d in sorted(por.values(), key=lambda x: (len(x["falante"]), x["falante"])):
+        saida.append({"falante": d["falante"], "pct": round(100 * d["tempo"] / total), "exemplo": d["exemplo"],
+                      "nome": m.get("falantes", {}).get(d["falante"], ""),
+                      "sugestao": m.get("sugestoes", {}).get(d["falante"], "")})
+    return saida
+
+
+@app.get("/api/reunioes/{rid}/trecho/{falante}")
+def trecho(rid: str, falante: str):
+    p = _p(rid)
+    falas = [f for f in json.loads(storage.ler(rid, "transcricao.json", "[]")) if f["falante"] == falante]
+    if not falas or not (p / "audio.wav").exists():
+        raise HTTPException(404)
+    f = max(falas, key=lambda x: x["fim"] - x["inicio"])
+    ini, fim = f["inicio"], min(f["fim"], f["inicio"] + 7)
+    with wave.open(str(p / "audio.wav"), "rb") as w:
+        w.setpos(int(ini * 16000))
+        dados = w.readframes(int((fim - ini) * 16000))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as o:
+        o.setnchannels(1); o.setsampwidth(2); o.setframerate(16000); o.writeframes(dados)
+    return Response(buf.getvalue(), media_type="audio/wav")
+
+
+@app.put("/api/reunioes/{rid}/falantes")
+def nomear(rid: str, nomes: dict[str, str]):
+    _p(rid)
+    storage.salvar_meta(rid, falantes={k: v.strip() for k, v in nomes.items() if v.strip()})
+    _regerar_com_nomes(rid)
+    return {"ok": True}
+
+
+# ---------------- ajustes ----------------
+
+@app.get("/api/perfil")
+def ler_perfil():
+    return {"texto": config.perfil_path().read_text(encoding="utf-8"), "config": config.carregar()}
+
+
+@app.put("/api/perfil")
+def salvar_perfil(t: Texto):
+    config.perfil_path().write_text(t.texto, encoding="utf-8")
+    return {"ok": True}

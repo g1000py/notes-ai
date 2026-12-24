@@ -1,0 +1,345 @@
+"use strict";
+const $ = (s) => document.querySelector(s);
+const api = async (url, opts = {}) => {
+  const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+};
+
+let rid = null, dados = null, vista = "rapida", salvarTimer = null, ultimoTrab = null;
+
+// ---------- abas ----------
+function aba(nome) {
+  document.querySelectorAll(".aba").forEach((b) => b.classList.toggle("ativa", b.dataset.aba === nome));
+  document.querySelectorAll(".painel").forEach((p) => p.classList.toggle("ativo", p.id === nome));
+  if (nome === "notas") $("#ed-notas").focus();
+  if (nome === "rascunho") $("#txt-rascunho").focus();
+}
+document.querySelectorAll(".aba").forEach((b) => (b.onclick = () => aba(b.dataset.aba)));
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.code === "Space") {
+    e.preventDefault();
+    aba($("#notas").classList.contains("ativo") ? "rascunho" : "notas");
+  }
+  if (e.key === "Escape") document.querySelectorAll(".sobre").forEach((s) => (s.hidden = true));
+});
+
+// ---------- abrir / criar ----------
+async function abrir(id) {
+  await salvarNotasAgora();
+  dados = await api(`/api/reunioes/${id}`);
+  rid = id;
+  localStorage.setItem("rid", id);
+  $("#titulo").value = dados.meta.titulo === "Sem título" ? "" : dados.meta.titulo;
+  $("#assunto").value = dados.meta.assunto || "";
+  editor.definir(dados.notas);
+  marcarVazio($("#ed-notas"));
+  desenharRascunho(dados.rascunho);
+  desenharResultado();
+  $("#hist").hidden = true;
+}
+async function nova() {
+  const { id } = await api("/api/reunioes", { method: "POST", body: {} });
+  await abrir(id);
+  aba("notas");
+}
+$("#btn-nova").onclick = nova;
+
+// ---------- notas (salva sozinho) ----------
+let pendente = null; // {alvo, md} ainda não salvo
+async function salvarNotasAgora() {
+  clearTimeout(salvarTimer);
+  if (!pendente) return;
+  const { alvo, md } = pendente;
+  pendente = null;
+  await api(`/api/reunioes/${alvo}/notas`, { method: "PUT", body: { texto: md } });
+}
+// dica cinza ("Anote aqui...") quando o editor está vazio
+const marcarVazio = (el) => el.classList.toggle("vazia", !el.textContent.trim() && !el.querySelector("hr,table,li"));
+const editor = Editor.iniciar($("#ed-notas"), (md) => {
+  marcarVazio($("#ed-notas"));
+  pendente = { alvo: rid, md };
+  clearTimeout(salvarTimer);
+  salvarTimer = setTimeout(salvarNotasAgora, 500);
+});
+window.addEventListener("beforeunload", () => {
+  if (pendente) navigator.sendBeacon?.(`/api/reunioes/${pendente.alvo}/notas-beacon`, new Blob([pendente.md], { type: "text/plain" }));
+});
+
+// editor do Resultado: salva na ata que está aberta (rápida ou completa)
+let ataTimer = null;
+const editorRes = Editor.iniciar($("#conteudo-res"), (md) => {
+  if (vista === "transc") return;
+  const v = vista, alvo = rid;
+  dados[v === "rapida" ? "ata_rapida" : "ata"] = md;
+  dados.meta[v === "rapida" ? "rapida_editada" : "ata_editada"] = true;
+  renderizado = `${alvo}|${v}|${md}`;
+  $("#res-editada").hidden = false;
+  clearTimeout(ataTimer);
+  ataTimer = setTimeout(() => api(`/api/reunioes/${alvo}/ata`, { method: "PUT", body: { vista: v, texto: md } }), 600);
+});
+
+document.querySelectorAll(".ferramentas button").forEach((b) => {
+  b.onmousedown = (e) => e.preventDefault(); // não tira o cursor do texto
+  b.onclick = () => (b.closest(".ferramentas").dataset.ed === "res" ? editorRes : editor).executar(b.dataset.cmd);
+});
+function salvarMeta() {
+  api(`/api/reunioes/${rid}/meta`, { method: "PUT", body: { titulo: $("#titulo").value.trim(), assunto: $("#assunto").value.trim() } });
+}
+$("#titulo").addEventListener("change", salvarMeta);
+$("#assunto").addEventListener("change", salvarMeta);
+
+// ---------- rascunho ----------
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function desenharRascunho(itens, pendente) {
+  const l = $("#lista-rascunho");
+  if (!itens.length && !pendente) {
+    l.innerHTML = `<p class="vazio-rasc">Aqui você tira dúvidas rápidas sem sair da tela.<br>Digite uma sigla ou termo embaixo (ex.: <i>LOI</i>, <i>SLA</i>) e tecle Enter. A resposta aparece aqui, pequena e em cinza.<br><br>Ctrl+Espaço volta para as Notas.</p>`;
+    return;
+  }
+  l.innerHTML = itens.map((i) => `<div class="p">${esc(i.p)}</div><div class="r">${esc(i.r)}</div>`).join("") +
+    (pendente ? `<div class="p">${esc(pendente)}</div><div class="r">…</div>` : "");
+  l.scrollTop = l.scrollHeight;
+}
+$("#form-rascunho").onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $("#txt-rascunho").value.trim();
+  if (!q) return;
+  $("#txt-rascunho").value = "";
+  desenharRascunho(dados.rascunho, q);
+  try {
+    const r = await api(`/api/reunioes/${rid}/rascunho`, { method: "POST", body: { pergunta: q } });
+    dados.rascunho = r.itens;
+    desenharRascunho(dados.rascunho);
+  } catch (err) {
+    desenharRascunho(dados.rascunho);
+    $("#lista-rascunho").insertAdjacentHTML("beforeend", `<div class="p">${esc(q)}</div><div class="r erro">sem resposta (${esc(err.message)})</div>`);
+  }
+};
+
+// ---------- resultado ----------
+function md(txt) {
+  const linhas = txt.split("\n"); let html = "", lista = false, tabela = false;
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  const fecha = () => { if (lista) html += "</ul>"; if (tabela) html += "</table>"; lista = tabela = false; };
+  for (const l of linhas) {
+    if (/^\s*\|/.test(l)) {
+      if (/^\s*\|[\s:\-|]+\|\s*$/.test(l)) continue;
+      const cel = l.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+      if (!tabela) { fecha(); html += "<table><tr>" + cel.map((c) => `<th>${c}</th>`).join("") + "</tr>"; tabela = true; }
+      else html += "<tr>" + cel.map((c) => `<td>${c}</td>`).join("") + "</tr>";
+      continue;
+    }
+    if (/^#{1,6}\s/.test(l)) { fecha(); html += `<h3>${inline(l.replace(/^#+\s*/, ""))}</h3>`; continue; }
+    if (/^\s*[-*]\s/.test(l)) { if (tabela) fecha(); if (!lista) { html += "<ul>"; lista = true; } html += `<li>${inline(l.replace(/^\s*[-*]\s/, ""))}</li>`; continue; }
+    fecha();
+    if (l.trim()) html += `<p>${inline(l)}</p>`;
+  }
+  fecha();
+  return html;
+}
+function textoVista() {
+  if (!dados) return "";
+  return { rapida: dados.ata_rapida, completa: dados.ata, transc: dados.transcricao }[vista] || "";
+}
+function desenharResultado() {
+  const tem = dados.ata_rapida || dados.ata;
+  $("#aba-resultado").hidden = !tem;
+  if (vista === "rapida" && !dados.ata_rapida && dados.ata) vista = "completa";
+  ["rapida", "completa", "transc"].forEach((v) => $(`#v-${v === "transc" ? "transc" : v}`).classList.toggle("ativa", v === vista));
+  $("#v-completa").hidden = !dados.ata;
+  $("#v-transc").hidden = !dados.transcricao;
+  $("#btn-quem").hidden = !dados.transcricao;
+  const t = textoVista();
+  const el = $("#conteudo-res");
+  const editavel = vista !== "transc";
+  $("#ferr-res").hidden = !editavel;
+  $("#res-editada").hidden = !(editavel && dados.meta[vista === "rapida" ? "rapida_editada" : "ata_editada"]);
+  const chave = `${rid}|${vista}|${t}`;
+  if (chave === renderizado) return; // nada mudou: não mexe (não perde o cursor de quem está editando)
+  renderizado = chave;
+  el.contentEditable = editavel ? "true" : "false";
+  if (editavel) editorRes.definir(t);
+  else el.innerHTML = t ? md(t) : `<p class="vazia">Ainda não gerada.</p>`;
+}
+let renderizado = "";
+$("#v-rapida").onclick = () => { vista = "rapida"; desenharResultado(); };
+$("#v-completa").onclick = () => { vista = "completa"; desenharResultado(); };
+$("#v-transc").onclick = () => { vista = "transc"; desenharResultado(); };
+$("#btn-copiar").onclick = async () => {
+  await navigator.clipboard.writeText(textoVista());
+  status("copiado");
+};
+
+// ---------- quem é quem ----------
+$("#btn-quem").onclick = async () => {
+  const box = $("#falantes");
+  if (!box.hidden) { box.hidden = true; return; }
+  const lista = await api(`/api/reunioes/${rid}/falantes`);
+  box.innerHTML = lista.map((f) => `
+    <div class="fal">
+      <span><button data-ouvir="${esc(f.falante)}" title="ouvir">▶</button>${esc(f.falante.replace("Falante ", "F"))} · ${f.pct}%</span>
+      <span class="ex" title="${esc(f.exemplo)}">${esc(f.exemplo)}</span>
+      <input data-f="${esc(f.falante)}" value="${esc(f.nome)}" placeholder="${esc(f.sugestao || "nome")}">
+    </div>`).join("") + `<div style="text-align:right;padding-top:4px"><button id="aplicar-nomes" class="mini">Aplicar</button></div>`;
+  box.hidden = false;
+  box.querySelectorAll("[data-ouvir]").forEach((b) => (b.onclick = () =>
+    new Audio(`/api/reunioes/${rid}/trecho/${encodeURIComponent(b.dataset.ouvir)}`).play()));
+  $("#aplicar-nomes").onclick = async () => {
+    const nomes = {};
+    box.querySelectorAll("input[data-f]").forEach((i) => (nomes[i.dataset.f] = i.value.trim() || ""));
+    await api(`/api/reunioes/${rid}/falantes`, { method: "PUT", body: nomes });
+    box.hidden = true;
+    await abrir(rid);
+    aba("resultado");
+  };
+};
+
+// ---------- gravar / organizar ----------
+$("#btn-gravar").onclick = async () => {
+  const st = await api("/api/status");
+  try {
+    if (st.gravando) await api("/api/parar", { method: "POST" });
+    else await api(`/api/reunioes/${rid}/gravar`, { method: "POST" });
+  } catch (e) { status(e.message, true); }
+  tick();
+};
+// ---------- importar áudio (botão ou arrastar o arquivo para a janela) ----------
+async function importar(arq) {
+  if (!arq) return;
+  if (dados.tem_audio && !confirm("Esta anotação já tem áudio. Substituir pelo arquivo importado?")) return;
+  status(`importando ${arq.name}…`);
+  const fd = new FormData();
+  fd.append("arquivo", arq);
+  try {
+    const r = await fetch(`/api/reunioes/${rid}/audio`, { method: "POST", body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.statusText);
+    dados.tem_audio = true;
+    status(`áudio importado (${mmss(j.segundos)}). Clique em Organizar.`);
+  } catch (e) { status(e.message, true); }
+}
+$("#btn-importar").onclick = () => $("#arq-audio").click();
+$("#arq-audio").onchange = (e) => { importar(e.target.files[0]); e.target.value = ""; };
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const arq = [...(e.dataTransfer?.files || [])].find((f) => /^(audio|video)\//.test(f.type) || /\.(mp3|m4a|ogg|opus|wav|aac|wma|flac)$/i.test(f.name));
+  if (arq) importar(arq);
+});
+
+$("#btn-organizar").onclick = async () => {
+  if ((dados.meta.ata_editada || dados.meta.rapida_editada) &&
+      !confirm("Você editou o resultado. Organizar de novo vai gerar um resultado novo no lugar do seu. Continuar?")) return;
+  pendente = null; clearTimeout(salvarTimer);
+  await api(`/api/reunioes/${rid}/notas`, { method: "PUT", body: { texto: editor.markdown() } });
+  await api(`/api/reunioes/${rid}/organizar`, { method: "POST" });
+  ultimoTrab = "rodando";
+  status("organizando…");
+  tick();
+};
+
+function status(msg, erro) { const s = $("#status"); s.textContent = msg || ""; s.classList.toggle("erro", !!erro); }
+const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+
+async function tick() {
+  let st;
+  try { st = await api("/api/status"); } catch { return; }
+  const meu = st.gravando && st.rid === rid;
+  $("#btn-gravar").classList.toggle("on", st.gravando);
+  $("#rec-txt").textContent = st.gravando ? (meu ? mmss(st.segundos) : "gravando outra") : "Gravar";
+  if (st.erro) status("microfone: " + st.erro, true);
+  const t = st.trabalhos[rid];
+  if (t) { status(t.msg || "…"); ultimoTrab = "rodando"; if (t.etapa === "completa" || t.etapa === "audio") await atualizarRes(false); }
+  else if (ultimoTrab === "rodando") {
+    ultimoTrab = null;
+    const d = await api(`/api/reunioes/${rid}`);
+    const tr = d.trabalho || {};
+    status(tr.erro ? "erro: " + tr.erro : (tr.msg || "pronto"), !!tr.erro);
+    await atualizarRes(true);
+  }
+}
+async function atualizarRes(mudarAba) {
+  const d = await api(`/api/reunioes/${rid}`);
+  const novaCompleta = d.ata && d.ata !== dados.ata;
+  const novaRapida = d.ata_rapida && d.ata_rapida !== dados.ata_rapida;
+  Object.assign(dados, { ata: d.ata, ata_rapida: d.ata_rapida, transcricao: d.transcricao, meta: d.meta });
+  if (novaCompleta) vista = "completa"; else if (novaRapida) vista = "rapida";
+  desenharResultado();
+  if ((novaCompleta || novaRapida) && (mudarAba || novaRapida)) aba("resultado");
+}
+setInterval(tick, 1000);
+
+// ---------- histórico ----------
+const isoDia = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function intervalo() {
+  const v = $("#periodo").value;
+  $("#datas").hidden = v !== "datas";
+  if (v === "datas") return { de: $("#de").value, ate: $("#ate").value };
+  if (v === "") return { de: "", ate: "" };
+  const d = new Date(); d.setDate(d.getDate() - Number(v));
+  return { de: isoDia(d), ate: "" };
+}
+let buscaSeq = 0;
+async function hist() {
+  const seq = ++buscaSeq;
+  const q = $("#busca").value.trim();
+  const { de, ate } = intervalo();
+  const itens = await api(`/api/busca?${new URLSearchParams({ q, de, ate })}`);
+  if (seq !== buscaSeq) return; // chegou resposta de uma busca antiga
+  const grupos = {};
+  itens.forEach((i) => (grupos[i.assunto || "Sem assunto"] ||= []).push(i));
+  const marcar = (t) => {
+    let h = esc(t);
+    for (const termo of q.split(/\s+/).filter(Boolean)) h = h.replace(new RegExp(termo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`);
+    return h;
+  };
+  $("#lista-hist").innerHTML = itens.length ? Object.entries(grupos).map(([g, l]) =>
+    `<div class="grupo">${esc(g)}</div>` + l.map((i) =>
+      `<div class="item" data-id="${i.id}"><div class="item-l"><span>${marcar(i.titulo)}</span>` +
+      (i.trecho ? `<span class="trecho"><i>${esc(i.onde)}:</i> ${marcar(i.trecho)}</span>` : "") +
+      `</div><span class="d">${i.criado.slice(8, 10)}/${i.criado.slice(5, 7)}${i.criado.slice(0, 4) !== String(new Date().getFullYear()) ? "/" + i.criado.slice(2, 4) : ""}${i.tem_ata ? " ✓" : ""}</span></div>`).join("")).join("")
+    : `<p class="dica">Nada encontrado.</p>`;
+  $("#lista-hist").querySelectorAll(".item").forEach((el) => (el.onclick = () => abrir(el.dataset.id)));
+}
+async function carregarAssuntos() {
+  const as = await api("/api/assuntos");
+  $("#lista-assuntos").innerHTML = as.map((a) => `<option value="${esc(a)}">`).join("");
+}
+let buscaTimer = null;
+$("#btn-hist").onclick = async () => { await hist(); $("#hist").hidden = false; $("#busca").focus(); };
+$("#busca").oninput = () => { clearTimeout(buscaTimer); buscaTimer = setTimeout(hist, 200); };
+["#periodo", "#de", "#ate"].forEach((s) => ($(s).onchange = hist));
+document.querySelectorAll(".fechar").forEach((b) => (b.onclick = () => (b.closest(".sobre").hidden = true)));
+
+// ---------- ajustes ----------
+$("#btn-ajustes").onclick = async () => {
+  const r = await api("/api/perfil");
+  $("#txt-perfil").value = r.texto;
+  $("#info-ajustes").textContent = `Motor: ${r.config.motor} · Whisper: ${r.config.whisper_modelo} · Pasta: ${r.config.pasta_projeto}`;
+  $("#ajustes").hidden = false;
+};
+$("#btn-ajuda").onclick = () => ($("#ajuda").hidden = false);
+
+// ---------- claro / escuro (botãozinho flutuante) ----------
+function aplicarTema(t) {
+  document.documentElement.dataset.tema = t;
+  localStorage.setItem("tema", t);
+  $("#btn-tema").textContent = t === "escuro" ? "☀" : "☾";
+  $("#btn-tema").title = t === "escuro" ? "Modo claro" : "Modo escuro";
+}
+$("#btn-tema").onclick = () => aplicarTema(document.documentElement.dataset.tema === "escuro" ? "claro" : "escuro");
+aplicarTema(document.documentElement.dataset.tema);
+$("#btn-salvar-perfil").onclick = async () => {
+  await api("/api/perfil", { method: "PUT", body: { texto: $("#txt-perfil").value } });
+  $("#ajustes").hidden = true;
+  status("perfil salvo");
+};
+
+// ---------- início ----------
+(async () => {
+  const ultimo = localStorage.getItem("rid");
+  try { if (ultimo) await abrir(ultimo); else await nova(); } catch { await nova(); }
+  carregarAssuntos();
+})();

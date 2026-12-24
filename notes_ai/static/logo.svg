@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Notes AI">
+  <rect width="256" height="256" rx="56" fill="#262A33"/>
+  <rect x="58" y="50" width="128" height="160" rx="16" fill="#F7F5EF"/>
+  <g stroke-linecap="round" stroke-width="10">
+    <line x1="82" y1="86" x2="150" y2="86" stroke="#262A33"/>
+    <line x1="82" y1="118" x2="162" y2="118" stroke="#B9B4A7"/>
+    <line x1="82" y1="146" x2="162" y2="146" stroke="#B9B4A7"/>
+    <line x1="82" y1="174" x2="132" y2="174" stroke="#B9B4A7"/>
+  </g>
+  <path d="M190 40 C193 62 202 71 224 74 C202 77 193 86 190 108 C187 86 178 77 156 74 C178 71 187 62 190 40 Z"
+        fill="#F5B83D" stroke="#262A33" stroke-width="8" stroke-linejoin="round"/>
+</svg>

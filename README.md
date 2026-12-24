@@ -1,0 +1,82 @@
+<img src="notes_ai/static/logo.png" width="96" alt="Notes AI">
+
+# Notes AI
+
+Bloco de notas discreto para reuniões. Visualmente não tem nada de IA: a IA só entra quando o usuário clica em **Organizar**.
+
+- **Notas**: editor visual com negrito, itálico, riscado, título, subtítulo, listas e separador (barra de ferramentas ou atalhos: Ctrl+B/I, Ctrl+1/2, ou digitar `## `, `- `, `1. `, `---`). Salva sozinho, em Markdown.
+- **Busca** (☰): procura em notas, atas, rascunho e transcrição, sem ligar para acento, com filtro por período.
+- **Aparência**: botão ☾/☀ no canto da barra de abas.
+- **Resultado editável**: a ata pode ser corrigida à mão. O app avisa antes de sobrescrever uma ata editada.
+- **Importar áudio** (⤒ ou arrastar o arquivo): mp3, m4a, áudio do WhatsApp etc.
+- **Rascunho**: perguntas rápidas (sigla, termo). A resposta aparece em cinza, numa linha. Procura primeiro no glossário local e só depois pergunta à IA. O que a IA responde vai para o glossário.
+- **Gravar**: grava o microfone em `audio.wav`.
+- **Organizar**, em duas etapas:
+  1. *Rápida*: ata feita só das anotações, em ~20 s.
+  2. *Completa*: transcrição local (Whisper) separada por voz (sherpa-onnx), seguida da ata com o áudio. Roda em segundo plano.
+- **Quem é quem**: ouvir um trecho de cada falante e dar nome. A IA sugere os nomes pelo contexto.
+- **Ctrl+Espaço** alterna entre Notas e Rascunho.
+
+## Como funciona
+
+Tudo roda local: um servidor em `127.0.0.1:8765` (FastAPI) mais uma janela nativa (pywebview/WebView2 no Windows; no Linux abre o Edge/Chrome em modo app).
+
+A IA usa o CLI que já está logado na conta do usuário, então não precisa de API paga:
+
+| motor | comando | conta |
+|---|---|---|
+| `codex` (padrão) | `codex exec` em modo só-leitura | ChatGPT Plus |
+| `claude` | `claude -p` | Claude |
+| `gemini` | `gemini -p` | Google |
+
+Na hora de organizar, o motor roda **dentro da pasta do projeto do Codex** que o usuário já usa (`pasta_projeto`), então enxerga o `AGENTS.md` e o RAG de lá. O Rascunho roda numa pasta vazia, para ser rápido.
+
+### Onde ficam os arquivos
+
+```
+<pasta_projeto>/notes-ai/
+  glossario.md
+  2026-12-23_143000/
+    meta.json  notas.md  rascunho.md  audio.wav
+    transcricao.md  ata_rapida.md  ata.md
+```
+
+- Configuração: `%APPDATA%\NotesAI\config.json` (Linux: `~/.config/notes-ai/config.json`)
+- `nome_janela` no config muda o nome que aparece na janela e na barra de tarefas. Para discrição total, use algo neutro como `"Notas"`.
+- Perfil (quem é o usuário, siglas, tom): `perfil.md` na mesma pasta, também editável pela engrenagem do app.
+- Modelos locais: subpasta `modelos/`, que pode ser copiada num pendrive.
+
+## Instalar no Windows
+
+1. Instalar o [Git](https://git-scm.com/download/win), o [uv](https://docs.astral.sh/uv/) e o Node.js.
+2. `npm i -g @openai/codex`, depois `codex` uma vez para fazer login com a conta do ChatGPT (o login é o usuário quem faz).
+3. Baixar o app e instalar:
+   ```bat
+   git clone https://github.com/g1000py/notes-ai.git
+   cd notes-ai
+   instalar.bat
+   ```
+   O instalador cria o atalho **Notes AI** na área de trabalho.
+4. Editar `%APPDATA%\NotesAI\config.json` e apontar `pasta_projeto` para a pasta do projeto do Codex.
+5. Configurações > Privacidade > Microfone: liberar "aplicativos da área de trabalho".
+
+## Atualizar
+
+Quem mantém publica a versão nova no GitHub. No computador do usuário, basta rodar **`atualizar.bat`**. Anotações, perfil e ajustes ficam fora da pasta do app e não são afetados.
+
+Se algum arquivo do app tiver sido alterado naquela máquina (por exemplo, pelo Codex), o `atualizar.bat` para e avisa, para não perder a mudança. Integrações devem seguir o `AGENTS.md`.
+
+## Desenvolvimento (Linux)
+
+```bash
+uv venv .venv -p 3.12 && uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python -m notes_ai.baixar_modelos small
+.venv/bin/python -m notes_ai
+```
+
+## Medições (notebook Intel 13ª ger., 12 threads, sem GPU, 23/12/2026)
+
+- Rascunho via `codex exec` (esforço low): ~7 s.
+- Ata rápida: ~20 s.
+- Transcrição + diarização (Whisper `small`): ~0,7x a duração do áudio, ou seja, 1 h de reunião leva ~40 min. O `large-v3-turbo` levou ~0,95x.
+- Diarização testada só em áudio sintético com 3 vozes: acertou 9 de 9 falas depois do ajuste de fronteira. Falta validar com vozes reais e microfone de notebook.

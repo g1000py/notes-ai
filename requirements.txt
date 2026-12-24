@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+python-multipart
+numpy
+soundcard
+faster-whisper
+# av 16+ quebra faster_whisper.decode_audio (visto em 23/12/2026)
+av<16
+sherpa-onnx
+pywebview; sys_platform == "win32"

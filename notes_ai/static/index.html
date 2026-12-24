@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="claro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notes AI</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<script>document.documentElement.dataset.tema = localStorage.getItem("tema") === "escuro" ? "escuro" : "claro";</script>
+<link rel="stylesheet" href="/static/estilo.css">
+</head>
+<body>
+<header>
+  <input id="titulo" class="titulo" placeholder="Sem título" autocomplete="off" title="Nome desta anotação">
+  <button id="btn-hist" class="ico" title="Todas as anotações e busca">☰</button>
+  <button id="btn-nova" class="ico" title="Nova anotação">＋</button>
+  <button id="btn-ajuda" class="ico" title="Como usar">?</button>
+  <button id="btn-ajustes" class="ico" title="Ajustes">⚙</button>
+</header>
+<div class="sub">
+  <input id="assunto" list="lista-assuntos" placeholder="assunto (ex.: fornecedor, projeto)" autocomplete="off"
+         title="Anotações com o mesmo assunto ficam juntas e uma ajuda a organizar a outra">
+  <datalist id="lista-assuntos"></datalist>
+</div>
+<nav>
+  <button data-aba="notas" class="aba ativa" title="Suas anotações da reunião">Notas</button>
+  <button data-aba="rascunho" class="aba" title="Dúvidas rápidas, como o significado de uma sigla">Rascunho</button>
+  <button data-aba="resultado" class="aba" id="aba-resultado" hidden title="A reunião organizada (pode editar)">Resultado</button>
+  <button id="btn-tema" class="flutuante" title="Modo escuro">☾</button>
+</nav>
+
+<main>
+  <section id="notas" class="painel ativo">
+    <div class="ferramentas" data-ed="notas">
+      <button data-cmd="negrito" title="Negrito (Ctrl+B)"><b>B</b></button>
+      <button data-cmd="italico" title="Itálico (Ctrl+I)"><i>I</i></button>
+      <button data-cmd="riscado" title="Riscado (Ctrl+Shift+X)"><s>S</s></button>
+      <span class="sep"></span>
+      <button data-cmd="titulo" title="Título (Ctrl+1)">T</button>
+      <button data-cmd="subtitulo" title="Subtítulo (Ctrl+2)" class="sub-t">T</button>
+      <span class="sep"></span>
+      <button data-cmd="lista" title="Lista">•</button>
+      <button data-cmd="numerada" title="Lista numerada">1.</button>
+      <button data-cmd="separador" title="Separador">―</button>
+    </div>
+    <div id="ed-notas" class="editor" contenteditable="true" spellcheck="true"
+         data-dica="Anote aqui durante a reunião. Quando terminar, clique em Organizar."></div>
+  </section>
+
+  <section id="rascunho" class="painel">
+    <div id="lista-rascunho"></div>
+    <form id="form-rascunho"><input id="txt-rascunho" autocomplete="off" placeholder="digite uma sigla ou termo e tecle Enter"></form>
+  </section>
+
+  <section id="resultado" class="painel">
+    <div class="barra-res">
+      <button id="v-rapida" class="mini ativa" title="Feita só com as suas anotações">Rápida</button>
+      <button id="v-completa" class="mini" title="Feita com as anotações e o áudio">Completa</button>
+      <button id="v-transc" class="mini" title="Tudo o que foi falado, separado por pessoa">Transcrição</button>
+      <span class="esp"></span>
+      <button id="btn-quem" class="mini" title="Dar nome a cada voz da gravação">Quem é quem</button>
+      <button id="btn-copiar" class="mini" title="Copiar para colar no ChatGPT, e-mail etc.">Copiar</button>
+    </div>
+    <div class="ferramentas" data-ed="res" id="ferr-res">
+      <button data-cmd="negrito" title="Negrito (Ctrl+B)"><b>B</b></button>
+      <button data-cmd="italico" title="Itálico (Ctrl+I)"><i>I</i></button>
+      <button data-cmd="riscado" title="Riscado (Ctrl+Shift+X)"><s>S</s></button>
+      <span class="sep"></span>
+      <button data-cmd="titulo" title="Título (Ctrl+1)">T</button>
+      <button data-cmd="subtitulo" title="Subtítulo (Ctrl+2)" class="sub-t">T</button>
+      <span class="sep"></span>
+      <button data-cmd="lista" title="Lista">•</button>
+      <button data-cmd="numerada" title="Lista numerada">1.</button>
+      <span class="esp"></span>
+      <span id="res-editada" class="dica" hidden>editada por você</span>
+    </div>
+    <div id="falantes" hidden></div>
+    <div id="conteudo-res" class="editor" spellcheck="true"></div>
+  </section>
+</main>
+
+<footer>
+  <button id="btn-gravar" class="rec" title="Gravar o áudio da reunião pelo microfone"><span class="ponto"></span><span id="rec-txt">Gravar</span></button>
+  <button id="btn-importar" class="ico" title="Usar um áudio que já existe (gravador do celular, WhatsApp, mp3...)">⤒</button>
+  <input id="arq-audio" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.ogg,.opus,.wav,.aac,.wma,.flac" hidden>
+  <span id="status"></span>
+  <button id="btn-organizar" title="Transforma as anotações (e o áudio, se tiver) em uma reunião organizada">Organizar</button>
+</footer>
+
+<div id="hist" class="sobre" hidden>
+  <div class="sobre-topo"><b>Anotações</b><button class="ico fechar">✕</button></div>
+  <input id="busca" placeholder="buscar em tudo (notas, atas, conversas)" autocomplete="off">
+  <div class="filtros">
+    <select id="periodo">
+      <option value="">Qualquer data</option>
+      <option value="0">Hoje</option>
+      <option value="7">Últimos 7 dias</option>
+      <option value="30">Últimos 30 dias</option>
+      <option value="90">Últimos 3 meses</option>
+      <option value="datas">Escolher datas…</option>
+    </select>
+    <span id="datas" hidden><input type="date" id="de"> até <input type="date" id="ate"></span>
+  </div>
+  <div id="lista-hist"></div>
+</div>
+
+<div id="ajuda" class="sobre" hidden>
+  <div class="sobre-topo"><b>Como usar</b><button class="ico fechar">✕</button></div>
+  <div class="ajuda-txt">
+    <p><b>Notas</b>: escreva durante a reunião, do seu jeito. Tudo é salvo sozinho. Dá para usar negrito, títulos e listas pela barrinha de cima. Começar a linha com <code>- </code> também cria uma lista.</p>
+    <p><b>Rascunho</b>: para tirar uma dúvida sem sair da tela. Digite uma sigla ou termo (ex.: <i>LOI</i>) e tecle Enter. A resposta aparece embaixo, pequena e em cinza. <b>Ctrl+Espaço</b> alterna entre Notas e Rascunho.</p>
+    <p><b>Gravar</b>: grava o áudio da reunião. Se você gravou no celular, use o <b>⤒</b> para trazer o arquivo, ou arraste o arquivo para esta janela.</p>
+    <p><b>Organizar</b>: quando quiser, clique. Em segundos aparece a <b>Rápida</b>, feita com as suas anotações. Se tiver áudio, depois chega a <b>Completa</b>, feita com o que foi falado. Ela demora um pouco e roda sozinha.</p>
+    <p><b>Resultado</b>: pode editar à vontade, como as notas. <b>Quem é quem</b> deixa você ouvir cada voz e dar nome (Falante 1 = João...). <b>Copiar</b> leva o texto para colar no ChatGPT, num e-mail etc.</p>
+    <p><b>Assunto</b>: dê o mesmo assunto às reuniões do mesmo fornecedor ou projeto. Elas ficam juntas, e as anteriores ajudam a organizar a próxima.</p>
+    <p><b>☰</b> abre todas as anotações, com busca por palavra e por data. <b>☾/☀</b> troca entre escuro e claro.</p>
+  </div>
+</div>
+
+<div id="ajustes" class="sobre" hidden>
+  <div class="sobre-topo"><b>Ajustes</b><button class="ico fechar">✕</button></div>
+  <label>Perfil (quem sou, siglas, como quero a ata)</label>
+  <textarea id="txt-perfil"></textarea>
+  <button id="btn-salvar-perfil">Salvar</button>
+  <p id="info-ajustes" class="dica"></p>
+</div>
+
+<script src="/static/editor.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
