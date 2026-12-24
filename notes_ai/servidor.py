@@ -311,7 +311,7 @@ def _organizar(rid: str) -> None:
         storage.escrever(rid, "transcricao.md", transcricao.para_markdown(falas))
         if erro_ia:  # sem IA não dá para montar a ata, mas a transcrição já está salva
             storage.salvar_meta(rid, status="transcrita")
-            t.update(etapa="pronto", erro=f"{erro_ia}. A transcrição foi feita e está salva.", msg="")
+            t.update(etapa="pronto", erro=f"{erro_ia.rstrip('.')}. A transcrição foi feita e está salva.", msg="")
             return
         rotulos = sorted({f.falante for f in falas}, key=lambda r: (len(r), r))
         t.update(etapa="completa", msg="montando ata completa")

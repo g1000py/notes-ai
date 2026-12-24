@@ -51,7 +51,7 @@ Na hora de organizar, o motor roda **dentro da pasta do projeto do Codex** que o
 | | situação |
 |---|---|
 | Linux | funcionando (desenvolvido e testado aqui) |
-| Windows 11 | pronto, falta o primeiro teste numa máquina Windows |
+| Windows 11 | testado em VM (24/12): instalação, atalho, janela nativa, importação de áudio e transcrição ok |
 | Android | próximo passo |
 
 ## Instalar com um agente de IA (o jeito fácil)
@@ -116,4 +116,5 @@ uv venv .venv -p 3.12 && uv pip install --python .venv/bin/python -r requirement
 - Rascunho via `codex exec` (esforço low): ~7 s.
 - Ata rápida: ~20 s.
 - Transcrição + diarização (Whisper `small`): ~0,7x a duração do áudio, ou seja, 1 h de reunião leva ~40 min. O `large-v3-turbo` levou ~0,95x.
+- VM Windows 11 com 2 threads e 4 GB: transcrição a ~2,6x a duração do áudio (bem mais lenta que o notebook de referência, como esperado).
 - Diarização testada só em áudio sintético com 3 vozes: acertou 9 de 9 falas depois do ajuste de fronteira. Falta validar com vozes reais e microfone de notebook.
