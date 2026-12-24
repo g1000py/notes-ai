@@ -150,9 +150,11 @@ function textoVista() {
   return { rapida: dados.ata_rapida, completa: dados.ata, transc: dados.transcricao }[vista] || "";
 }
 function desenharResultado() {
-  const tem = dados.ata_rapida || dados.ata;
+  const tem = dados.ata_rapida || dados.ata || dados.transcricao;
   $("#aba-resultado").hidden = !tem;
   if (vista === "rapida" && !dados.ata_rapida && dados.ata) vista = "completa";
+  if (vista !== "transc" && !dados.ata_rapida && !dados.ata && dados.transcricao) vista = "transc";
+  $("#v-rapida").hidden = !dados.ata_rapida;
   ["rapida", "completa", "transc"].forEach((v) => $(`#v-${v === "transc" ? "transc" : v}`).classList.toggle("ativa", v === vista));
   $("#v-completa").hidden = !dados.ata;
   $("#v-transc").hidden = !dados.transcricao;

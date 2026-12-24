@@ -268,15 +268,22 @@ def _organizar(rid: str) -> None:
     try:
         t.update(etapa="rapida", msg="organizando anotações")
         log.info("organizar: início (notas %d chars)", len(storage.ler(rid, "notas.md")))
-        texto = motores.perguntar(prompts.ata_rapida(rid), esforco=cfg["esforco_organizar"],
-                                  usar_projeto=cfg["usar_contexto_projeto"], etapa="ata rápida")
-        storage.escrever(rid, "ata_rapida.md", texto.strip() + "\n")
-        storage.salvar_meta(rid, rapida_editada=False)
+        # Se a IA falhar (sem login, sem internet), segue para o áudio: a transcrição é local
+        # e não pode se perder por causa disso.
+        erro_ia = None
+        try:
+            texto = motores.perguntar(prompts.ata_rapida(rid), esforco=cfg["esforco_organizar"],
+                                      usar_projeto=cfg["usar_contexto_projeto"], etapa="ata rápida")
+            storage.escrever(rid, "ata_rapida.md", texto.strip() + "\n")
+            storage.salvar_meta(rid, rapida_editada=False)
+        except motores.ErroMotor as e:
+            erro_ia = str(e)
 
         wav = storage.pasta(rid) / "audio.wav"
         gravando_esta = gravador.gravando and gravador.rid == rid
         if not wav.exists() or gravando_esta:
-            t.update(etapa="pronto", msg="versão completa quando parar de gravar" if gravando_esta else "")
+            t.update(etapa="pronto", erro=erro_ia,
+                     msg="versão completa quando parar de gravar" if gravando_esta else "")
             return
 
         with _fila_pesada:
@@ -299,9 +306,13 @@ def _organizar(rid: str) -> None:
             falas = [transcricao.Fala(**f) for f in json.loads(storage.ler(rid, "transcricao.json", "[]"))]
 
         if not falas:
-            t.update(etapa="pronto", msg="áudio sem fala reconhecível")
+            t.update(etapa="pronto", erro=erro_ia, msg="áudio sem fala reconhecível")
             return
         storage.escrever(rid, "transcricao.md", transcricao.para_markdown(falas))
+        if erro_ia:  # sem IA não dá para montar a ata, mas a transcrição já está salva
+            storage.salvar_meta(rid, status="transcrita")
+            t.update(etapa="pronto", erro=f"{erro_ia}. A transcrição foi feita e está salva.", msg="")
+            return
         rotulos = sorted({f.falante for f in falas}, key=lambda r: (len(r), r))
         t.update(etapa="completa", msg="montando ata completa")
         texto = motores.perguntar(prompts.ata_completa(rid, transcricao.para_markdown(falas), rotulos),

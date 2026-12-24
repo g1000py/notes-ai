@@ -37,6 +37,14 @@ def _janela_navegador(url: str) -> None:
 
 
 def main() -> None:
+    # Aberto pelo atalho (pythonw.exe, sem console) não existe stdout/stderr, e o servidor web
+    # quebra em silêncio ao tentar escrever neles. Manda para um arquivo dentro da pasta de logs.
+    if sys.stdout is None or sys.stderr is None:
+        destino = config.dados_dir() / "logs"
+        destino.mkdir(parents=True, exist_ok=True)
+        saida = open(destino / "console.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stdout or saida
+        sys.stderr = sys.stderr or saida
     if sys.platform == "win32":
         # Faz o Windows agrupar a janela como "Notes AI" (e usar o ícone do atalho), não como Python.
         import ctypes
