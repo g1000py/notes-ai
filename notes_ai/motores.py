@@ -79,8 +79,13 @@ def _perguntar(prompt: str, esforco: str, usar_projeto: bool, timeout: int) -> s
         else:
             raise ErroMotor(f"motor desconhecido: {motor}")
 
-        if not texto:
-            detalhe = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
+        # Código de saída diferente de 0 é erro, mesmo com texto na saída: o CLI às vezes escreve
+        # a mensagem de erro (ex.: "Failed to authenticate") no stdout, e ela não pode virar resposta.
+        if r.returncode != 0 or not texto:
+            bruto = (r.stderr or r.stdout or "")
+            if any(p in bruto.lower() for p in ("authenticat", "login", "logged in", "unauthorized", "oauth")):
+                raise ErroMotor(f"o {motor} precisa de login de novo: abra o terminal, rode '{motor}' e entre na conta")
+            detalhe = bruto.strip().splitlines()[-3:]
             raise ErroMotor(f"sem resposta do motor {motor} (código {r.returncode}): " + " | ".join(detalhe))
         return texto
 

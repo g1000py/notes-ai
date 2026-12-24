@@ -23,11 +23,11 @@ Tudo roda local: um servidor em `127.0.0.1:8765` (FastAPI) mais uma janela nativ
 
 A IA usa o CLI que já está logado na conta do usuário, então não precisa de API paga:
 
-| motor | comando | conta |
-|---|---|---|
-| `codex` (padrão) | `codex exec` em modo só-leitura | ChatGPT Plus |
-| `claude` | `claude -p` | Claude |
-| `gemini` | `gemini -p` | Google |
+| motor | comando | conta | testado |
+|---|---|---|---|
+| `codex` (padrão) | `codex exec` em modo só-leitura | ChatGPT Plus | sim |
+| `claude` | `claude -p` | Claude | parcial: chamada e tratamento de erro ok, resposta ainda não verificada |
+| `gemini` | `gemini -p` | Google | não |
 
 Na hora de organizar, o motor roda **dentro da pasta do projeto do Codex** que o usuário já usa (`pasta_projeto`), então enxerga o `AGENTS.md` e o RAG de lá. O Rascunho roda numa pasta vazia, para ser rápido.
 
@@ -46,7 +46,31 @@ Na hora de organizar, o motor roda **dentro da pasta do projeto do Codex** que o
 - Perfil (quem é o usuário, siglas, tom): `perfil.md` na mesma pasta, também editável pela engrenagem do app.
 - Modelos locais: subpasta `modelos/`, que pode ser copiada num pendrive.
 
-## Instalar no Windows
+## Plataformas
+
+| | situação |
+|---|---|
+| Linux | funcionando (desenvolvido e testado aqui) |
+| Windows 11 | pronto, falta o primeiro teste numa máquina Windows |
+| Android | próximo passo |
+
+## Instalar com um agente de IA (o jeito fácil)
+
+Abra o agente que você já usa (Codex, Claude Code, Gemini CLI...) **na pasta do seu projeto de trabalho** e mande:
+
+> Instala o Notes AI: https://github.com/g1000py/notes-ai
+
+O agente lê as instruções do repositório (`AGENTS.md`; Claude e Gemini chegam lá por `CLAUDE.md` e `GEMINI.md`) e faz o resto. Ele confere a máquina, faz algumas perguntas e instala:
+
+- conectar o app a esta pasta?
+- qual IA vai responder? (só oferece as que já estão logadas)
+- ícone na área de trabalho?
+- nome na janela: "Notes AI" ou algo discreto como "Notas"?
+- montar o contexto do projeto (pessoas, siglas, assuntos) a partir dos arquivos da pasta?
+
+Depois, para atualizar, é só pedir **"sincroniza"** ao mesmo agente.
+
+## Instalar no Windows (manual)
 
 1. Instalar o [Git](https://git-scm.com/download/win), o [uv](https://docs.astral.sh/uv/) e o Node.js.
 2. `npm i -g @openai/codex`, depois `codex` uma vez para fazer login com a conta do ChatGPT (o login é o usuário quem faz).
@@ -71,6 +95,13 @@ Em **?** > **Relatar problema** (ou na engrenagem), o app monta um relatório co
 Quem mantém publica a versão nova no GitHub. No computador do usuário, basta rodar **`atualizar.bat`**. Anotações, perfil e ajustes ficam fora da pasta do app e não são afetados.
 
 Se algum arquivo do app tiver sido alterado naquela máquina (por exemplo, pelo Codex), o `atualizar.bat` para e avisa, para não perder a mudança. Integrações devem seguir o `AGENTS.md`.
+
+## Instalar no Linux (manual)
+
+```bash
+git clone https://github.com/g1000py/notes-ai.git ~/.local/share/notes-ai/app
+cd ~/.local/share/notes-ai/app && ./instalar.sh        # --sem-atalho para não criar ícone
+```
 
 ## Desenvolvimento (Linux)
 

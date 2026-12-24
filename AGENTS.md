@@ -29,9 +29,37 @@ Por isso, antes de editar código:
 2. Se precisar mudar código, faça num **branch** (`git switch -c integracao-x`) e mande para quem mantém o repositório incorporar. Não edite direto no `main`.
 3. Nunca coloque chaves, senhas ou dados de reunião no repositório.
 
+## Instalar (quando o usuário mandar este repositório e pedir para instalar)
+
+Funciona com qualquer agente que rode comandos (Codex, Claude Code, Gemini CLI...). O usuário só manda o link do repositório e você conduz. Seja breve e não use jargão: quem usa o app não é técnico.
+
+1. **Reconhecer a máquina**, sem perguntar nada: sistema (Windows ou Linux), núcleos, RAM, GPU NVIDIA (`nvidia-smi`), e se `git` e `uv` existem. Veja também quais CLIs de IA estão instalados e logados: `codex login status`, `claude --version`, `gemini --version`.
+2. **Pré-requisitos.** Se faltar `git` ou `uv`, diga qual falta e peça permissão antes de instalar (Windows: `winget install Git.Git astral-sh.uv`; Linux: gerenciador de pacotes ou `curl -LsSf https://astral.sh/uv/install.sh | sh`). Não instale nada sem o "sim".
+3. **Fazer as perguntas, todas numa mensagem só**, já com a sua recomendação em cada uma:
+   - **Conectar nesta pasta?** As reuniões ficam em `<esta pasta>\notes-ai\` e o "Organizar" usa o contexto dela. Recomende "sim" se você está rodando dentro do projeto de trabalho do usuário.
+   - **Qual IA responde?** Ofereça só os CLIs que estão logados nesta máquina. Recomende o que você mesmo é, se estiver na lista (`codex`, `claude` ou `gemini`).
+   - **Ícone na área de trabalho?** Recomende "sim".
+   - **Nome na janela:** "Notes AI" ou algo discreto como "Notas"? Explique que o nome aparece na barra de tarefas e que o app foi pensado para quem não quer que vejam que é IA.
+   - **Montar o contexto do projeto?** Ler os arquivos desta pasta e preparar: quem é o usuário, pessoas e siglas frequentes, assuntos. Se a pasta já tem um RAG ou um `AGENTS.md` com contexto, diga que o "Organizar" já usa isso e que este passo só complementa.
+4. **Baixar e instalar**, nos locais padrão (não pergunte, só informe):
+   - Windows: `git clone https://github.com/g1000py/notes-ai.git "%LOCALAPPDATA%\NotesAI\app"` e, dentro da pasta, `instalar.bat` (ou `instalar.bat --sem-atalho`).
+   - Linux: `git clone https://github.com/g1000py/notes-ai.git ~/.local/share/notes-ai/app` e `./instalar.sh` (ou `./instalar.sh --sem-atalho`).
+5. **Gravar as respostas** no `config.json` (Windows `%APPDATA%\NotesAI\`, Linux `~/.config/notes-ai/`; o arquivo é criado na primeira execução, ou rode `python -c "from notes_ai import config; config.carregar()"` dentro da pasta do app):
+   - `pasta_projeto` = caminho absoluto da pasta escolhida (se o projeto for um repositório Git, ponha `notes-ai/` no `.gitignore` dele);
+   - `motor`, `nome_janela`;
+   - `whisper_modelo` pelo hardware, com a regra do passo 5 de "Sincronizar". Se não for `small`, baixe com `python -m notes_ai.baixar_modelos <modelo>`.
+6. **Contexto do projeto** (se o usuário quis): escreva um resumo curto em `perfil.md` (mesma pasta do `config.json`), seguindo o modelo que já está lá, com 5 a 12 linhas e a seção "Pessoas e siglas". Opcionalmente, adicione siglas a `<pasta_projeto>\notes-ai\glossario.md` no formato `- SIGLA: significado`. **Mostre ao usuário o que vai salvar antes de salvar.** Não copie senhas, dados pessoais sensíveis nem conteúdo confidencial; só o necessário para entender reuniões (nomes, papéis, siglas).
+7. **Microfone (Windows):** lembre o usuário de liberar em Configurações > Privacidade > Microfone > "aplicativos da área de trabalho".
+8. **Verificar**, igual ao passo 7 de "Sincronizar", e abra o app.
+9. **Fechar** com 3 a 5 linhas: onde ficou instalado, como abrir, o básico de uso (anotar, Rascunho com Ctrl+Espaço, Organizar) e que, para atualizar depois, basta pedir "sincroniza".
+
+Nunca faça push para este repositório e nunca envie dados do usuário para fora da máquina.
+
 ## Sincronizar (quando o usuário pedir "sincroniza")
 
 Objetivo: trazer a versão nova do GitHub, manter as integrações locais e deixar o app ajustado a esta máquina. Siga na ordem e relate o resultado no fim.
+
+No Linux, troque `.venv\Scripts\python.exe` por `.venv/bin/python`, `%APPDATA%\NotesAI` por `~/.config/notes-ai` e `abrir.bat` por `.venv/bin/python -m notes_ai`.
 
 1. **Fechar o app** (senão a versão velha continua rodando): encerre o processo `pythonw.exe -m notes_ai`.
 2. **Guardar o estado local**: `git status`. Se houver mudança não commitada em arquivos do app, commite no branch `integracoes` (crie se não existir) com uma mensagem clara. Nunca commite reuniões, áudio, `config.json` ou `perfil.md`.
