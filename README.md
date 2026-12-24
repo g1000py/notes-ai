@@ -65,7 +65,7 @@ Na hora de organizar, o motor roda **dentro da pasta do projeto do Codex** que o
 Em **?** > **Relatar problema** (ou na engrenagem), o app monta um relatório com a versão, o computador e o fim do log, pronto para copiar e mandar. Ele não inclui anotações, perguntas nem transcrições.
 
 - Log: `%APPDATA%\NotesAI\logs\notes-ai.log` (gira em 3 arquivos de 1 MB).
-- Para aparecerem os botões "Mandar no WhatsApp" e "Mandar por e-mail", preencha `whatsapp_suporte` (só números, com DDI e DDD) e/ou `email_suporte` no `config.json` do usuário. Fica fora do repositório.
+- Opcional: para aparecerem atalhos "Mandar no WhatsApp" e "Mandar por e-mail", preencha `whatsapp_suporte` (só números, com DDI e DDD) e/ou `email_suporte` no `config.json` do usuário. Fica fora do repositório.
 
 ## Atualizar
 

@@ -49,16 +49,12 @@ Objetivo: trazer a versão nova do GitHub, manter as integrações locais e deix
    - Se `pasta_projeto` aponta para outro lugar ou para uma pasta que não existe, corrija para o caminho absoluto deste projeto.
    - Se já havia reuniões na pasta antiga (`<pasta antiga>\notes-ai\`), **mova** a subpasta `notes-ai` para o projeto novo. Não apague nada.
    - Confirme que `notes-ai/` não vai parar no Git de nenhum dos dois repositórios: se o projeto do usuário for um repositório Git, coloque `notes-ai/` no `.gitignore` dele, a menos que o usuário peça o contrário.
-7. **Contato de suporte.** Confira `email_suporte` e `whatsapp_suporte` no `config.json`.
-   - Se algum estiver vazio, **avise no relatório final**, em destaque: *"Falta configurar o contato de suporte (WhatsApp e e-mail de quem cuida do app). Sem isso, o botão Relatar problema só oferece Copiar."*
-   - Se o usuário passar os dados na conversa, preencha (`whatsapp_suporte`: só números, com DDI e DDD, ex. `5511999999999`).
-   - Esses dados ficam só no `config.json`, nunca no repositório.
-8. **Verificar**:
+7. **Verificar**:
    - `.venv\Scripts\python.exe -c "import notes_ai.servidor"` precisa rodar sem erro;
    - `.venv\Scripts\python.exe -m notes_ai.motores "diga oi em uma palavra"` precisa responder;
    - abra o app (`abrir.bat`) e confira se a janela aparece.
-9. **Conferir o log** (`%APPDATA%\NotesAI\logs\notes-ai.log`): erros recentes que a versão nova possa ter corrigido ou causado.
-10. **Relatar** em poucas linhas: versão nova (`git log -1 --oneline`), o que mudou, se as integrações continuam, o que foi ajustado no `config.json` (incluindo a pasta do projeto), o aviso de contato de suporte se faltar, e qualquer problema.
+8. **Conferir o log** (`%APPDATA%\NotesAI\logs\notes-ai.log`): erros recentes que a versão nova possa ter corrigido ou causado.
+9. **Relatar** em poucas linhas: versão nova (`git log -1 --oneline`), o que mudou, se as integrações continuam, o que foi ajustado no `config.json` (incluindo a pasta do projeto) e qualquer problema.
 
 ## Testar
 
