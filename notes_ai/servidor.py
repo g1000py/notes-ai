@@ -390,23 +390,7 @@ def erro_interface(e: ErroJs):
 
 @app.get("/api/relatorio")
 def relatorio():
-    cfg = config.carregar()
-    return {"texto": logmod.relatorio(), "email": cfg.get("email_suporte", ""),
-            "whatsapp": cfg.get("whatsapp_suporte", "")}
-
-
-class Link(BaseModel):
-    url: str
-
-
-@app.post("/api/abrir-link")
-def abrir_link(l: Link):
-    """Abre e-mail/WhatsApp no programa padrão (a janela do app não abre links sozinha)."""
-    import webbrowser
-    if not (l.url.startswith("mailto:") or l.url.startswith("https://wa.me/")):
-        raise HTTPException(400, "link não permitido")
-    webbrowser.open(l.url)
-    return {"ok": True}
+    return {"texto": logmod.relatorio()}
 
 
 # ---------------- ajustes ----------------

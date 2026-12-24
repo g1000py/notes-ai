@@ -2,7 +2,7 @@
 
 Grava em <dados>/logs/notes-ai.log (gira em 3 arquivos de 1 MB).
 REGRA: nunca registrar conteúdo de reunião (notas, perguntas, respostas, transcrição).
-Só tempos, tamanhos, nomes de etapa e erros. O relatório viaja por WhatsApp e e-mail.
+Só tempos, tamanhos, nomes de etapa e erros. O relatório é copiado e colado em conversas.
 """
 from __future__ import annotations
 
