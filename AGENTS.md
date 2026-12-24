@@ -28,6 +28,28 @@ Por isso, antes de editar código:
 2. Se precisar mudar código, faça num **branch** (`git switch -c integracao-x`) e mande para quem mantém o repositório incorporar. Não edite direto no `main`.
 3. Nunca coloque chaves, senhas ou dados de reunião no repositório.
 
+## Sincronizar (quando o usuário pedir "sincroniza")
+
+Objetivo: trazer a versão nova do GitHub, manter as integrações locais e deixar o app ajustado a esta máquina. Siga na ordem e relate o resultado no fim.
+
+1. **Fechar o app** (senão a versão velha continua rodando): encerre o processo `pythonw.exe -m notes_ai`.
+2. **Guardar o estado local**: `git status`. Se houver mudança não commitada em arquivos do app, commite no branch `integracoes` (crie se não existir) com uma mensagem clara. Nunca commite reuniões, áudio, `config.json` ou `perfil.md`.
+3. **Puxar a versão nova**: `git fetch origin`.
+   - Sem integrações locais: `git switch main` e `git pull --ff-only`.
+   - Com integrações: no branch `integracoes`, `git rebase origin/main`. Em conflito, preserve a intenção das duas partes. Se não for possível, pare, aborte o rebase (`git rebase --abort`) e explique o conflito ao usuário.
+4. **Dependências**: `uv pip install --python .venv\Scripts\python.exe -r requirements.txt`.
+5. **Ajustar ao hardware.** Mexa só no `%APPDATA%\NotesAI\config.json`, nunca no código:
+   - Veja processador (núcleos), RAM e se há GPU NVIDIA (`nvidia-smi`).
+   - `whisper_modelo`: sem GPU, use `small` (referência: ~0,7x a duração do áudio num i5/i7 de 13ª geração, 12 threads). Com CPU bem mais forte ou se o usuário aceitar esperar mais, `large-v3-turbo` (~0,95x, erra menos nome próprio). Abaixo de 8 núcleos ou 8 GB de RAM, `base`.
+   - `whisper_threads`: 0 (automático) costuma bastar. Se o PC ficar travando durante a transcrição, use núcleos − 4.
+   - Modelo novo do Whisper: baixe com `.venv\Scripts\python.exe -m notes_ai.baixar_modelos <modelo>`.
+   - Campos novos que a versão nova trouxer em `config.PADRAO` entram sozinhos com o valor padrão. Só ajuste se fizer sentido para esta máquina.
+6. **Verificar**:
+   - `.venv\Scripts\python.exe -c "import notes_ai.servidor"` precisa rodar sem erro;
+   - `.venv\Scripts\python.exe -m notes_ai.motores "diga oi em uma palavra"` precisa responder;
+   - abra o app (`abrir.bat`) e confira se a janela aparece.
+7. **Relatar** em poucas linhas: versão nova (`git log -1 --oneline`), o que mudou, se as integrações continuam, o que foi ajustado no `config.json` e qualquer problema.
+
 ## Testar
 
 ```bash
