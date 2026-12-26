@@ -28,7 +28,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     aba($("#notas").classList.contains("ativo") ? "rascunho" : "notas");
   }
-  if (e.key === "Escape") document.querySelectorAll(".sobre").forEach((s) => (s.hidden = true));
+  if (e.key === "Escape") { document.querySelectorAll(".sobre").forEach((s) => (s.hidden = true)); if (!$("#tour").hidden) sairTour(); }
 });
 
 // ---------- abrir / criar ----------
@@ -97,7 +97,7 @@ const editorRes = Editor.iniciar($("#conteudo-res"), (md) => {
 
 document.querySelectorAll(".ferramentas button").forEach((b) => {
   b.onmousedown = (e) => e.preventDefault(); // não tira o cursor do texto
-  b.onclick = () => (b.closest(".ferramentas").dataset.ed === "res" ? editorRes : editor).executar(b.dataset.cmd);
+  b.onclick = () => ({ res: editorRes, perfil: editorPerfil }[b.closest(".ferramentas").dataset.ed] || editor).executar(b.dataset.cmd);
 });
 function salvarMeta() {
   api(`/api/reunioes/${rid}/meta`, { method: "PUT", body: { titulo: $("#titulo").value.trim(), assunto: $("#assunto").value.trim() } });
@@ -432,13 +432,127 @@ $("#busca").oninput = () => { clearTimeout(buscaTimer); buscaTimer = setTimeout(
 document.querySelectorAll(".fechar").forEach((b) => (b.onclick = () => (b.closest(".sobre").hidden = true)));
 
 // ---------- ajustes ----------
-$("#btn-ajustes").onclick = async () => {
-  const r = await api("/api/perfil");
-  $("#txt-perfil").value = r.texto;
-  $("#info-ajustes").textContent = `Motor: ${r.config.motor} · Whisper: ${r.config.whisper_modelo} · Pasta: ${r.config.pasta_projeto}`;
+let perfilMudou = false, ajPastaOriginal = "";
+const editorPerfil = Editor.iniciar($("#ed-perfil"), () => (perfilMudou = true));
+async function abrirAjustes() {
+  const a = await api("/api/ajustes");
+  editorPerfil.definir(a.perfil);
+  perfilMudou = false;
+  $("#aj-motor").innerHTML = a.motores.map((m) =>
+    `<option value="${m.id}"${m.instalado ? "" : " disabled"}>${esc(m.nome)}${m.instalado ? "" : " (não instalado)"}</option>`).join("");
+  $("#aj-motor").value = a.motor;
+  $("#aj-teste").textContent = "";
+  $("#aj-whisper").innerHTML = a.whispers.map((w) => `<option value="${w.id}">${esc(w.nome)}</option>`).join("");
+  $("#aj-whisper").value = a.whisper_modelo;
+  $("#aj-whisper").disabled = a.whispers.length < 2;
+  $("#aj-pasta").value = ajPastaOriginal = a.pasta_projeto;
+  $("#aj-levar-l").hidden = true;
+  $("#aj-pub").value = a.pasta_publicacao;
+  $("#aj-pub-notas").checked = a.publicar_notas;
+  $("#aj-pub-transc").checked = a.publicar_transcricao;
+  $("#aj-nome").value = a.nome_janela;
+  $("#aj-tutorial").checked = a.tutorial_ao_abrir;
+  document.querySelectorAll(".aj-escolher").forEach((b) => (b.hidden = !a.escolher_pasta));
+  $("#aj-msg").textContent = ""; $("#aj-msg").className = "dica";
   $("#ajustes").hidden = false;
+}
+$("#btn-ajustes").onclick = abrirAjustes;
+$("#aj-pasta").oninput = () => ($("#aj-levar-l").hidden = $("#aj-pasta").value.trim() === ajPastaOriginal);
+document.querySelectorAll(".aj-escolher").forEach((b) => (b.onclick = async () => {
+  const alvo = $("#" + b.dataset.alvo);
+  try {
+    const r = await api(`/api/escolher-pasta?${new URLSearchParams({ atual: alvo.value })}`, { method: "POST" });
+    if (r.pasta) { alvo.value = r.pasta; alvo.dispatchEvent(new Event("input")); }
+  } catch (e) { b.hidden = true; }
+}));
+$("#aj-testar").onclick = async () => {
+  const t = $("#aj-teste");
+  t.className = "dica"; t.textContent = "perguntando…";
+  try {
+    await api(`/api/ajustes/testar-motor?motor=${$("#aj-motor").value}`, { method: "POST" });
+    t.className = "dica ok"; t.textContent = "✓ respondeu";
+  } catch (e) { t.className = "dica erro"; t.textContent = e.message; }
+};
+$("#aj-salvar").onclick = async () => {
+  const m = $("#aj-msg");
+  const corpo = {
+    motor: $("#aj-motor").value, pasta_projeto: $("#aj-pasta").value, levar_anotacoes: $("#aj-levar").checked,
+    pasta_publicacao: $("#aj-pub").value, publicar_notas: $("#aj-pub-notas").checked,
+    publicar_transcricao: $("#aj-pub-transc").checked, nome_janela: $("#aj-nome").value,
+    tutorial_ao_abrir: $("#aj-tutorial").checked,
+  };
+  if ($("#aj-whisper").value) corpo.whisper_modelo = $("#aj-whisper").value;
+  if (perfilMudou) corpo.perfil = editorPerfil.markdown();
+  const trocouPasta = $("#aj-pasta").value.trim() !== ajPastaOriginal;
+  try {
+    const r = await api("/api/ajustes", { method: "PUT", body: corpo });
+    perfilMudou = false;
+    if (trocouPasta) { // as anotações agora vêm de outra pasta
+      await salvarNotasAgora();
+      localStorage.removeItem("rid");
+      const l = await api("/api/reunioes");
+      if (l.length) await abrir(l[0].id); else await nova();
+      carregarAssuntos();
+    }
+    if (r.aviso) { m.className = "dica ok"; m.textContent = "Salvo. " + r.aviso; }
+    else { $("#ajustes").hidden = true; status("ajustes salvos"); }
+  } catch (e) { m.className = "dica erro"; m.textContent = e.message; }
 };
 $("#btn-ajuda").onclick = () => ($("#ajuda").hidden = false);
+
+// ---------- tour ----------
+const PASSOS = [
+  ["#ed-notas", "<b>Notas</b><br>Anote aqui durante a reunião, do seu jeito. Tudo é salvo sozinho. A barrinha de cima tem negrito, títulos e listas."],
+  ["#titulo", "<b>Nome</b><br>Dê um nome para a reunião (ex.: <i>Fornecedor X, prazo</i>). Ajuda a achar depois."],
+  ["#assunto", "<b>Assunto</b><br>Reuniões do mesmo fornecedor ou projeto com o mesmo assunto ficam juntas, e as anteriores ajudam a organizar a próxima."],
+  ['[data-aba="rascunho"]', "<b>Rascunho</b><br>Para tirar uma dúvida sem sair da tela: digite uma sigla ou termo e tecle Enter. A resposta vem pequena e em cinza. <b>Ctrl+Espaço</b> alterna com as Notas."],
+  ["#btn-gravar", "<b>Gravar</b><br>Grava o áudio da reunião. Se gravou no celular, use o <b>⤒</b> ao lado para trazer o arquivo."],
+  ["#btn-organizar", "<b>Organizar</b><br>Quando quiser, clique. Em segundos vem a ata <b>Rápida</b>, das suas anotações. Se tiver áudio, depois chega a <b>Completa</b>, com quem falou o quê."],
+  ["#btn-hist", "<b>Todas as anotações</b><br>Busca por palavra e por data. O 🗑 manda para a Lixeira, de onde dá para recuperar."],
+  ["#btn-ajustes", "<b>Ajustes</b><br>Seu perfil, qual IA responde, as pastas e este tour de novo."],
+];
+let passo = 0;
+function mostrarPasso() {
+  document.querySelectorAll(".tour-alvo").forEach((e) => e.classList.remove("tour-alvo"));
+  const [sel, txt] = PASSOS[passo];
+  const alvo = $(sel);
+  if (sel === "#ed-notas" || sel === '[data-aba="rascunho"]') aba("notas");
+  alvo.classList.add("tour-alvo");
+  $("#tour-txt").innerHTML = txt;
+  $("#tour-n").textContent = `${passo + 1} de ${PASSOS.length}`;
+  $("#tour-voltar").hidden = passo === 0;
+  $("#tour-prox").textContent = passo === PASSOS.length - 1 ? "Pronto" : "Próximo";
+  const c = $("#tour"), r = alvo.getBoundingClientRect();
+  c.hidden = false;
+  const h = c.offsetHeight, w = c.offsetWidth, vh = innerHeight, vw = innerWidth;
+  let top = r.bottom + 10;
+  if (sel === "#ed-notas") top = Math.min(r.top + 40, vh - h - 10);
+  else if (top + h > vh - 10) top = r.top - h - 10;
+  c.style.top = Math.max(10, top) + "px";
+  c.style.left = Math.min(Math.max(10, r.left + r.width / 2 - w / 2), vw - w - 10) + "px";
+}
+function iniciarTour() {
+  document.querySelectorAll(".sobre").forEach((s) => (s.hidden = true));
+  $("#tour-pergunta").hidden = true;
+  passo = 0; mostrarPasso();
+}
+function sairTour() {
+  document.querySelectorAll(".tour-alvo").forEach((e) => e.classList.remove("tour-alvo"));
+  $("#tour").hidden = true;
+}
+$("#tour-prox").onclick = () => (passo < PASSOS.length - 1 ? (passo++, mostrarPasso()) : sairTour());
+$("#tour-voltar").onclick = () => { if (passo > 0) { passo--; mostrarPasso(); } };
+$("#tour-sair").onclick = sairTour;
+$("#aj-ver-tour").onclick = iniciarTour;
+$("#ajuda-tour").onclick = iniciarTour;
+async function respostaTour(ver) {
+  $("#tour-pergunta").hidden = true;
+  if ($("#tour-nunca").checked) api("/api/ajustes", { method: "PUT", body: { tutorial_ao_abrir: false } }).catch(() => {});
+  if (ver) iniciarTour();
+}
+$("#tour-sim").onclick = () => respostaTour(true);
+$("#tour-nao").onclick = () => respostaTour(false);
+window.addEventListener("resize", () => { if (!$("#tour").hidden) mostrarPasso(); });
 
 // ---------- relatar problema ----------
 async function abrirRelatorio() {
@@ -467,15 +581,11 @@ function aplicarTema(t) {
 }
 $("#btn-tema").onclick = () => aplicarTema(document.documentElement.dataset.tema === "escuro" ? "claro" : "escuro");
 aplicarTema(document.documentElement.dataset.tema);
-$("#btn-salvar-perfil").onclick = async () => {
-  await api("/api/perfil", { method: "PUT", body: { texto: $("#txt-perfil").value } });
-  $("#ajustes").hidden = true;
-  status("perfil salvo");
-};
 
 // ---------- início ----------
 (async () => {
   const ultimo = localStorage.getItem("rid");
   try { if (ultimo) await abrir(ultimo); else await nova(); } catch { await nova(); }
   carregarAssuntos();
+  api("/api/ajustes").then((a) => { if (a.tutorial_ao_abrir) $("#tour-pergunta").hidden = false; }).catch(() => {});
 })();

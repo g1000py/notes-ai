@@ -40,10 +40,10 @@ def _rodar(cmd: list[str], prompt: str, cwd: Path, timeout: int) -> subprocess.C
 
 
 def perguntar(prompt: str, esforco: str = "low", usar_projeto: bool = False, timeout: int = 600,
-              etapa: str = "?") -> str:
+              etapa: str = "?", motor: str | None = None) -> str:
     inicio = time.time()
     try:
-        texto = _perguntar(prompt, esforco, usar_projeto, timeout)
+        texto = _perguntar(prompt, esforco, usar_projeto, timeout, motor)
     except ErroMotor as e:
         log.error("motor falhou [%s] após %.1fs: %s", etapa, time.time() - inicio, str(e)[:500])
         raise
@@ -52,9 +52,9 @@ def perguntar(prompt: str, esforco: str = "low", usar_projeto: bool = False, tim
     return texto
 
 
-def _perguntar(prompt: str, esforco: str, usar_projeto: bool, timeout: int) -> str:
+def _perguntar(prompt: str, esforco: str, usar_projeto: bool, timeout: int, motor: str | None = None) -> str:
     cfg = config.carregar()
-    motor = cfg["motor"]
+    motor = motor or cfg["motor"]
     projeto = Path(cfg["pasta_projeto"]).expanduser()
     with tempfile.TemporaryDirectory(prefix="pda-") as tmp:
         tmp = Path(tmp)

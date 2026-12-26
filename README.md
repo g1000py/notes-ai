@@ -17,6 +17,8 @@ Bloco de notas discreto para reuniões. Visualmente não tem nada de IA: a IA s�
 - **Quem é quem**: ouvir um trecho de cada falante e dar nome. A IA sugere os nomes pelo contexto. Se a separação dividir uma pessoa em duas vozes, "é a mesma que…" junta as duas (dar o mesmo nome também junta).
 - **Finalizar** (opcional): depois de revisar, envia a ata para uma pasta compartilhada (ex.: uma pasta do Google Drive para computador, lida pelo RAG ou pelo projeto do ChatGPT). Detalhes em "Finalizar e compartilhar".
 - **Apagar**: o 🗑 de cada anotação na lista ☰ manda ela para a **Lixeira** (`notes-ai/.lixeira/`), de onde dá para recuperar. "Esvaziar lixeira" apaga de vez, com áudio e tudo. O que já foi finalizado no Drive não é tocado.
+- **Ajustes (⚙)**: perfil com editor visual, qual IA responde (com botão Testar), pasta das anotações (com opção de levar as existentes), pasta do Finalizar, qualidade da transcrição, nome da janela e o tour.
+- **Tour**: ao abrir, o app pergunta se a pessoa quer um tour rápido. Dá para marcar "não perguntar mais" e religar nos Ajustes.
 - **Ctrl+Espaço** alterna entre Notas e Rascunho.
 
 ## Como funciona
@@ -45,7 +47,7 @@ Na hora de organizar, o motor roda **dentro da pasta do projeto do Codex** que o
 
 - Configuração: `%APPDATA%\NotesAI\config.json` (Linux: `~/.config/notes-ai/config.json`)
 - `nome_janela` no config muda o nome que aparece na janela e na barra de tarefas. Para discrição total, use algo neutro como `"Notas"`.
-- Perfil (quem é o usuário, siglas, tom): `perfil.md` na mesma pasta, também editável pela engrenagem do app.
+- Perfil (quem é o usuário, siglas, tom): `perfil.md` na mesma pasta, também editável pela engrenagem do app. Os campos do dia a dia do `config.json` (motor, pastas, nome da janela, modelo do Whisper, tour) também mudam por lá.
 - Modelos locais: subpasta `modelos/`, que pode ser copiada num pendrive.
 
 ## Plataformas
@@ -83,12 +85,12 @@ Depois, para atualizar, é só pedir **"sincroniza"** ao mesmo agente.
    instalar.bat
    ```
    O instalador cria o atalho **Notes AI** na área de trabalho.
-4. Editar `%APPDATA%\NotesAI\config.json` e apontar `pasta_projeto` para a pasta do projeto do Codex.
+4. Em ⚙ Ajustes, apontar a pasta das anotações para a pasta do projeto do Codex (ou editar `pasta_projeto` em `%APPDATA%\NotesAI\config.json`).
 5. Configurações > Privacidade > Microfone: liberar "aplicativos da área de trabalho".
 
 ## Finalizar e compartilhar (opcional)
 
-Desligado por padrão. Para ligar, aponte `pasta_publicacao` no `config.json` para uma pasta que já sincroniza sozinha (Google Drive para computador, OneDrive, Dropbox...):
+Desligado por padrão. Para ligar, escolha a pasta em ⚙ Ajustes (ou aponte `pasta_publicacao` no `config.json`) para uma pasta que já sincroniza sozinha (Google Drive para computador, OneDrive, Dropbox...):
 
 ```json
 "pasta_publicacao": "G:\\Meu Drive\\Projeto\\atas",

@@ -1,6 +1,6 @@
 # Perfil
 
-<!-- Edite à vontade. Curto é melhor: 5 a 12 linhas. -->
+*Edite à vontade. Curto é melhor: 5 a 12 linhas.*
 
 - Cargo/área: (preencher)
 - Reuniões com fornecedores, equipe e diretoria; a maioria presencial.
@@ -9,4 +9,4 @@
 - Se algo ficou sem dono ou sem decisão, listar como pendência.
 
 ## Pessoas e siglas
-<!-- Ex.: - João: compras -->
+- (Ex.: João: compras)

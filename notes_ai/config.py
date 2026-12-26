@@ -1,7 +1,7 @@
 """Configuração do Notes AI.
 
 Fica num JSON na pasta de dados do usuário (%APPDATA%\\NotesAI no Windows,
-~/.config/notes-ai no Linux). Quem edita é quem instala, não o usuário final.
+~/.config/notes-ai no Linux). Os campos do dia a dia também mudam pela tela de Ajustes (⚙).
 """
 from __future__ import annotations
 
@@ -47,6 +47,8 @@ PADRAO = {
     "pasta_publicacao": "",
     "publicar_notas": False,
     "publicar_transcricao": False,
+    # Pergunta se quer ver o tour de como usar ao abrir o app (dá para desligar e religar nos Ajustes).
+    "tutorial_ao_abrir": True,
     "porta": 8765,
 }
 
@@ -67,6 +69,14 @@ def carregar() -> dict:
 def salvar(cfg: dict) -> None:
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def whisper_baixados() -> list[str]:
+    """Modelos do Whisper que já estão no computador (só esses podem ser escolhidos na tela)."""
+    d = dados_dir() / "modelos" / "whisper"
+    nomes = [p.name.rsplit("faster-whisper-", 1)[-1] for p in d.glob("models--*--faster-whisper-*") if p.is_dir()]
+    ordem = ["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3"]
+    return sorted(nomes, key=lambda n: ordem.index(n) if n in ordem else 99)
 
 
 def modelos_dir() -> Path:

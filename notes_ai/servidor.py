@@ -528,12 +528,142 @@ def relatorio():
 
 # ---------------- ajustes ----------------
 
+# ---------------- ajustes ----------------
+
+MOTORES = {"codex": "ChatGPT (codex)", "claude": "Claude", "gemini": "Gemini"}
+NOMES_WHISPER = {"tiny": "Mínima", "base": "Leve (PC fraco)", "small": "Normal (mais rápida)",
+                 "medium": "Boa (lenta)", "large-v3-turbo": "Melhor (mais lenta)", "large-v3": "Máxima (muito lenta)"}
+
+
+def _perfil_para_tela(txt: str) -> str:
+    # Comentários HTML (<!-- -->) do modelo antigo viram itálico: o editor visual não os esconde.
+    return re.sub(r"<!--\s*(.*?)\s*-->", lambda m: f"*{m.group(1)}*" if m.group(1) else "", txt)
+
+
 @app.get("/api/perfil")
 def ler_perfil():
-    return {"texto": config.perfil_path().read_text(encoding="utf-8"), "config": config.carregar()}
+    return {"texto": _perfil_para_tela(config.perfil_path().read_text(encoding="utf-8")), "config": config.carregar()}
 
 
 @app.put("/api/perfil")
 def salvar_perfil(t: Texto):
     config.perfil_path().write_text(t.texto, encoding="utf-8")
     return {"ok": True}
+
+
+@app.get("/api/ajustes")
+def ler_ajustes():
+    import shutil
+    cfg = config.carregar()
+    return {
+        "motor": cfg["motor"], "pasta_projeto": cfg["pasta_projeto"], "pasta_publicacao": cfg["pasta_publicacao"],
+        "publicar_notas": cfg["publicar_notas"], "publicar_transcricao": cfg["publicar_transcricao"],
+        "nome_janela": cfg["nome_janela"], "whisper_modelo": cfg["whisper_modelo"],
+        "tutorial_ao_abrir": cfg["tutorial_ao_abrir"],
+        "motores": [{"id": k, "nome": v, "instalado": bool(shutil.which(k))} for k, v in MOTORES.items()],
+        "whispers": [{"id": w, "nome": NOMES_WHISPER.get(w, w)} for w in config.whisper_baixados()],
+        "escolher_pasta": _janela() is not None,
+        "perfil": _perfil_para_tela(config.perfil_path().read_text(encoding="utf-8")),
+    }
+
+
+class Ajustes(BaseModel):
+    motor: str | None = None
+    pasta_projeto: str | None = None
+    levar_anotacoes: bool = True
+    pasta_publicacao: str | None = None
+    publicar_notas: bool | None = None
+    publicar_transcricao: bool | None = None
+    nome_janela: str | None = None
+    whisper_modelo: str | None = None
+    tutorial_ao_abrir: bool | None = None
+    perfil: str | None = None
+
+
+def _pasta_valida(bruto: str, nome: str) -> Path:
+    p = Path(bruto.strip().strip('"')).expanduser()
+    if not p.is_absolute() or not p.is_dir():
+        raise HTTPException(400, f"{nome}: essa pasta não existe. Confira o caminho ou use Escolher…")
+    return p
+
+
+@app.put("/api/ajustes")
+def salvar_ajustes(a: Ajustes):
+    cfg = config.carregar()
+    novo, aviso = {}, ""
+    if a.motor is not None:
+        if a.motor not in MOTORES:
+            raise HTTPException(400, "IA desconhecida")
+        novo["motor"] = a.motor
+    if a.whisper_modelo is not None:
+        if a.whisper_modelo not in config.whisper_baixados():
+            raise HTTPException(400, "esse modelo de transcrição não está baixado")
+        novo["whisper_modelo"] = a.whisper_modelo
+    if a.nome_janela is not None:
+        novo["nome_janela"] = a.nome_janela.strip()[:40] or "Notes AI"
+    for campo in ("publicar_notas", "publicar_transcricao", "tutorial_ao_abrir"):
+        if getattr(a, campo) is not None:
+            novo[campo] = getattr(a, campo)
+    if a.pasta_publicacao is not None:
+        novo["pasta_publicacao"] = str(_pasta_valida(a.pasta_publicacao, "Pasta de envio")) if a.pasta_publicacao.strip() else ""
+
+    if a.pasta_projeto is not None and a.pasta_projeto.strip():
+        destino = _pasta_valida(a.pasta_projeto, "Pasta das anotações")
+        atual = Path(cfg["pasta_projeto"]).expanduser()
+        if destino.resolve() != atual.resolve():
+            if gravador.gravando or any(t.get("etapa") not in (None, "pronto") for t in _trabalhos.values()):
+                raise HTTPException(409, "espere a gravação ou o Organizar terminar antes de trocar a pasta")
+            velha, nova = atual / "notes-ai", destino / "notes-ai"
+            if a.levar_anotacoes and velha.is_dir():
+                if nova.exists() and any(nova.iterdir()):
+                    aviso = ("A pasta nova já tinha anotações, então as da pasta antiga não foram movidas "
+                             "(continuam lá, nada foi apagado).")
+                else:
+                    import shutil
+                    if nova.exists():
+                        nova.rmdir()
+                    try:
+                        shutil.move(str(velha), str(nova))
+                    except OSError as e:
+                        log.error("mover anotações falhou: errno %s", e.errno)
+                        raise HTTPException(409, "não consegui mover as anotações. Feche o que estiver aberto e tente de novo")
+                    aviso = "As anotações foram levadas para a pasta nova."
+            novo["pasta_projeto"] = str(destino)
+
+    if a.perfil is not None:
+        config.perfil_path().write_text(a.perfil, encoding="utf-8")
+    cfg.update(novo)
+    config.salvar(cfg)
+    log.info("ajustes salvos: %s%s", ", ".join(sorted(novo)) or "nada", ", perfil" if a.perfil is not None else "")
+    return {"ok": True, "aviso": aviso}
+
+
+@app.post("/api/ajustes/testar-motor")
+def testar_motor(motor: str = ""):
+    if motor and motor not in MOTORES:
+        raise HTTPException(400, "IA desconhecida")
+    try:
+        r = motores.perguntar("Responda só com a palavra: ok", esforco="low", usar_projeto=False, timeout=90,
+                              etapa="teste", motor=motor or None)
+    except motores.ErroMotor as e:
+        raise HTTPException(400, str(e))
+    return {"resposta": r.strip()[:80]}
+
+
+def _janela():
+    """Janela do pywebview, se o app estiver rodando nela (Windows). No modo navegador, None."""
+    import sys
+    wv = sys.modules.get("webview")
+    return wv.windows[0] if wv and getattr(wv, "windows", None) else None
+
+
+@app.post("/api/escolher-pasta")
+def escolher_pasta(atual: str = ""):
+    import sys
+    j = _janela()
+    if j is None:
+        raise HTTPException(501, "escolha de pasta indisponível; digite o caminho")
+    wv = sys.modules["webview"]
+    tipo = getattr(getattr(wv, "FileDialog", None), "FOLDER", None) or wv.FOLDER_DIALOG
+    r = j.create_file_dialog(tipo, directory=atual if atual and Path(atual).is_dir() else "")
+    return {"pasta": (r[0] if isinstance(r, (list, tuple)) else r) if r else ""}

@@ -124,7 +124,8 @@
     <p><b>Resultado</b>: pode editar à vontade, como as notas. <b>Quem é quem</b> deixa você ouvir cada voz e dar nome (Falante 1 = João...). <b>Copiar</b> leva o texto para colar no ChatGPT, num e-mail etc.</p>
     <p><b>Assunto</b>: dê o mesmo assunto às reuniões do mesmo fornecedor ou projeto. Elas ficam juntas, e as anteriores ajudam a organizar a próxima.</p>
     <p><b>☰</b> abre todas as anotações, com busca por palavra e por data. O <b>🗑</b> ao lado de cada uma manda para a <b>Lixeira</b> (no fim da lista), de onde dá para recuperar ou apagar de vez. <b>☾/☀</b> troca entre escuro e claro.</p>
-    <p><b>Deu algum problema?</b> <button id="btn-relatar" class="mini">Relatar problema</button></p>
+    <p><b>⚙ Ajustes</b>: perfil, qual IA responde, pastas, nome da janela e o tour.</p>
+    <p><button id="ajuda-tour" class="mini">Ver o tour</button> &nbsp; <b>Deu algum problema?</b> <button id="btn-relatar" class="mini">Relatar problema</button></p>
   </div>
 </div>
 
@@ -141,11 +142,85 @@
 
 <div id="ajustes" class="sobre" hidden>
   <div class="sobre-topo"><b>Ajustes</b><button class="ico fechar">✕</button></div>
-  <label>Perfil (quem sou, siglas, como quero a ata)</label>
-  <textarea id="txt-perfil"></textarea>
-  <button id="btn-salvar-perfil">Salvar</button>
-  <p id="info-ajustes" class="dica"></p>
-  <button id="btn-relatar2" class="mini">Relatar problema</button>
+  <div class="aj-corpo">
+    <div class="aj-bloco">
+      <label>Perfil: quem você é, pessoas e siglas, como quer a ata</label>
+      <div class="ferramentas aj-ferr" data-ed="perfil">
+        <button data-cmd="negrito" title="Negrito (Ctrl+B)"><b>B</b></button>
+        <button data-cmd="italico" title="Itálico (Ctrl+I)"><i>I</i></button>
+        <button data-cmd="riscado" title="Riscado (Ctrl+Shift+X)"><s>S</s></button>
+        <span class="sep"></span>
+        <button data-cmd="titulo" title="Título (Ctrl+1)">T</button>
+        <button data-cmd="subtitulo" title="Subtítulo (Ctrl+2)" class="sub-t">T</button>
+        <span class="sep"></span>
+        <button data-cmd="lista" title="Lista">•</button>
+        <button data-cmd="numerada" title="Lista numerada">1.</button>
+      </div>
+      <div id="ed-perfil" class="editor aj-editor" contenteditable="true" spellcheck="true"></div>
+    </div>
+
+    <div class="aj-bloco">
+      <label for="aj-motor">Qual IA responde</label>
+      <div class="aj-linha">
+        <select id="aj-motor"></select>
+        <button id="aj-testar" class="mini" title="Faz uma pergunta curta para ver se a IA responde">Testar</button>
+      </div>
+      <span id="aj-teste" class="dica"></span>
+    </div>
+
+    <div class="aj-bloco">
+      <label for="aj-pasta">Pasta das anotações (a do projeto do ChatGPT/Codex)</label>
+      <div class="aj-linha">
+        <input id="aj-pasta" class="aj-txt" autocomplete="off" spellcheck="false">
+        <button class="mini aj-escolher" data-alvo="aj-pasta" hidden>Escolher…</button>
+      </div>
+      <label id="aj-levar-l" class="aj-check" hidden><input type="checkbox" id="aj-levar" checked> levar as anotações que já existem para a pasta nova</label>
+      <span class="dica">As reuniões ficam numa subpasta <code>notes-ai</code> dentro dela.</span>
+    </div>
+
+    <div class="aj-bloco">
+      <label for="aj-pub">Finalizar: pasta para onde vai a ata (ex.: Google Drive)</label>
+      <div class="aj-linha">
+        <input id="aj-pub" class="aj-txt" autocomplete="off" spellcheck="false" placeholder="vazio = Finalizar desligado">
+        <button class="mini aj-escolher" data-alvo="aj-pub" hidden>Escolher…</button>
+      </div>
+      <label class="aj-check"><input type="checkbox" id="aj-pub-notas"> mandar também as anotações</label>
+      <label class="aj-check"><input type="checkbox" id="aj-pub-transc"> mandar também a transcrição</label>
+    </div>
+
+    <div class="aj-bloco">
+      <label for="aj-whisper">Qualidade da transcrição do áudio</label>
+      <select id="aj-whisper"></select>
+    </div>
+
+    <div class="aj-bloco">
+      <label for="aj-nome">Nome na janela e na barra de tarefas</label>
+      <input id="aj-nome" class="aj-txt" autocomplete="off" maxlength="40">
+      <span class="dica">Um nome neutro, como "Notas", não chama atenção. Vale quando abrir o app de novo.</span>
+    </div>
+
+    <div class="aj-bloco">
+      <label class="aj-check"><input type="checkbox" id="aj-tutorial"> perguntar se quero o tour de como usar ao abrir</label>
+      <div class="aj-linha"><button id="aj-ver-tour" class="mini">Ver o tour agora</button>
+        <button id="btn-relatar2" class="mini">Relatar problema</button></div>
+    </div>
+  </div>
+  <div class="aj-rodape">
+    <span id="aj-msg" class="dica"></span>
+    <button id="aj-salvar">Salvar</button>
+  </div>
+</div>
+
+<div id="tour-pergunta" class="tour-cartao centro" hidden>
+  <b>Primeira vez por aqui?</b>
+  <p>Quer um tour rápido de como usar? Leva menos de um minuto.</p>
+  <label class="aj-check"><input type="checkbox" id="tour-nunca"> não perguntar mais (dá para ver depois em ⚙ Ajustes)</label>
+  <div class="tour-botoes"><button id="tour-nao" class="mini">Agora não</button><button id="tour-sim">Ver o tour</button></div>
+</div>
+<div id="tour" class="tour-cartao" hidden>
+  <div id="tour-txt"></div>
+  <div class="tour-botoes"><span id="tour-n" class="dica"></span><span class="esp"></span>
+    <button id="tour-sair" class="mini">Fechar</button><button id="tour-voltar" class="mini">Voltar</button><button id="tour-prox">Próximo</button></div>
 </div>
 
 <script src="/static/editor.js"></script>

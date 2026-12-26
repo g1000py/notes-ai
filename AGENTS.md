@@ -24,7 +24,7 @@ Este repositório é atualizado de fora: `atualizar.bat` faz `git pull` e **se r
 Por isso, antes de editar código:
 
 1. Prefira integrar **sem mexer no app**:
-   - ajuste de comportamento: `config.json` e `perfil.md`;
+   - ajuste de comportamento: `config.json` e `perfil.md` (o usuário também muda os campos principais pela tela ⚙ Ajustes; respeite o que ele escolheu lá);
    - contexto: `AGENTS.md` e os arquivos do projeto do Codex que a pasta `pasta_projeto` aponta. O "Organizar" roda o Codex lá dentro, em modo só-leitura.
 2. Se precisar mudar código, faça num **branch** (`git switch -c integracao-x`) e mande para quem mantém o repositório incorporar. Não edite direto no `main`.
 3. Nunca coloque chaves, senhas ou dados de reunião no repositório.
