@@ -10,11 +10,13 @@
         transcricao.md    "Falante 1 [00:12]: ..."
         ata_rapida.md     etapa 1 (só das anotações)
         ata.md            etapa 2 (com o áudio)
+    .lixeira/             reuniões apagadas (recuperáveis até esvaziar)
 """
 from __future__ import annotations
 
 import json
 import re
+import shutil
 import threading
 import unicodedata
 from datetime import datetime
@@ -107,6 +109,62 @@ def anteriores_do_assunto(rid: str, limite: int = 2) -> list[tuple[str, str]]:
         if len(saida) >= limite:
             break
     return saida
+
+
+# ---------- Lixeira ----------
+# Apagar move a pasta para notes-ai/.lixeira/ (dá para restaurar). Só "esvaziar" apaga de vez.
+# O ponto no nome deixa a lixeira fora de listar(), da busca e de pasta().
+
+def lixeira() -> Path:
+    return raiz() / ".lixeira"
+
+
+def apagar(rid: str) -> None:
+    origem = pasta(rid)
+    m = meta(rid)
+    m["apagada_em"] = datetime.now().isoformat(timespec="seconds")
+    escrever(rid, "meta.json", json.dumps(m, indent=2, ensure_ascii=False))
+    destino = lixeira() / rid
+    n = 2
+    while destino.exists():  # mesma reunião apagada, restaurada e apagada de novo
+        destino = lixeira() / f"{rid}~{n}"
+        n += 1
+    lixeira().mkdir(exist_ok=True)
+    origem.rename(destino)
+
+
+def listar_lixeira() -> list[dict]:
+    if not lixeira().is_dir():
+        return []
+    itens = []
+    for p in lixeira().iterdir():
+        f = p / "meta.json"
+        if p.is_dir() and f.exists():
+            m = json.loads(f.read_text(encoding="utf-8"))
+            itens.append({"id": p.name, "titulo": m.get("titulo", ""), "assunto": m.get("assunto", ""),
+                          "criado": m.get("criado", ""), "apagada_em": m.get("apagada_em", "")})
+    return sorted(itens, key=lambda i: i["apagada_em"], reverse=True)
+
+
+def restaurar(lid: str) -> str:
+    if not re.fullmatch(r"[\w\-~]+", lid) or not (lixeira() / lid).is_dir():
+        raise FileNotFoundError(lid)
+    rid = lid.split("~")[0]
+    if (raiz() / rid).exists():
+        raise FileExistsError(rid)
+    (lixeira() / lid).rename(raiz() / rid)
+    salvar_meta(rid, apagada_em=None)
+    return rid
+
+
+def esvaziar_lixeira() -> int:
+    """Apaga de vez. Devolve quantas reuniões foram apagadas."""
+    n = 0
+    for p in list(lixeira().iterdir()) if lixeira().is_dir() else []:
+        if p.is_dir():
+            shutil.rmtree(p)
+            n += 1
+    return n
 
 
 # ---------- Busca ----------

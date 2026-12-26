@@ -103,6 +103,14 @@
     <span id="datas" hidden><input type="date" id="de"> até <input type="date" id="ate"></span>
   </div>
   <div id="lista-hist"></div>
+  <div class="rodape-hist"><button id="btn-lixeira" class="mini" title="Anotações apagadas (dá para recuperar)">Lixeira</button></div>
+</div>
+
+<div id="lixeira" class="sobre" hidden>
+  <div class="sobre-topo"><b>Lixeira</b><button class="ico fechar">✕</button></div>
+  <p class="dica">Anotações apagadas ficam aqui até você esvaziar a lixeira. Dá para recuperar qualquer uma.</p>
+  <div id="lista-lixeira"></div>
+  <div class="rodape-hist"><button id="btn-esvaziar" class="mini perigo">Esvaziar lixeira</button></div>
 </div>
 
 <div id="ajuda" class="sobre" hidden>
@@ -115,7 +123,7 @@
     <p><b>Finalizar</b> (se estiver configurado): depois de revisar a ata, envia uma cópia para a pasta do projeto, por exemplo no Google Drive. Se você mudar a ata e finalizar de novo, vai uma versão nova, e a anterior continua lá.</p>
     <p><b>Resultado</b>: pode editar à vontade, como as notas. <b>Quem é quem</b> deixa você ouvir cada voz e dar nome (Falante 1 = João...). <b>Copiar</b> leva o texto para colar no ChatGPT, num e-mail etc.</p>
     <p><b>Assunto</b>: dê o mesmo assunto às reuniões do mesmo fornecedor ou projeto. Elas ficam juntas, e as anteriores ajudam a organizar a próxima.</p>
-    <p><b>☰</b> abre todas as anotações, com busca por palavra e por data. <b>☾/☀</b> troca entre escuro e claro.</p>
+    <p><b>☰</b> abre todas as anotações, com busca por palavra e por data. O <b>🗑</b> ao lado de cada uma manda para a <b>Lixeira</b> (no fim da lista), de onde dá para recuperar ou apagar de vez. <b>☾/☀</b> troca entre escuro e claro.</p>
     <p><b>Deu algum problema?</b> <button id="btn-relatar" class="mini">Relatar problema</button></p>
   </div>
 </div>

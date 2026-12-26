@@ -16,6 +16,7 @@ Bloco de notas discreto para reuniões. Visualmente não tem nada de IA: a IA s�
   2. *Completa*: transcrição local (Whisper) separada por voz (sherpa-onnx), seguida da ata com o áudio. Roda em segundo plano.
 - **Quem é quem**: ouvir um trecho de cada falante e dar nome. A IA sugere os nomes pelo contexto. Se a separação dividir uma pessoa em duas vozes, "é a mesma que…" junta as duas (dar o mesmo nome também junta).
 - **Finalizar** (opcional): depois de revisar, envia a ata para uma pasta compartilhada (ex.: uma pasta do Google Drive para computador, lida pelo RAG ou pelo projeto do ChatGPT). Detalhes em "Finalizar e compartilhar".
+- **Apagar**: o 🗑 de cada anotação na lista ☰ manda ela para a **Lixeira** (`notes-ai/.lixeira/`), de onde dá para recuperar. "Esvaziar lixeira" apaga de vez, com áudio e tudo. O que já foi finalizado no Drive não é tocado.
 - **Ctrl+Espaço** alterna entre Notas e Rascunho.
 
 ## Como funciona

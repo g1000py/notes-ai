@@ -369,10 +369,58 @@ async function hist() {
     `<div class="grupo">${esc(g)}</div>` + l.map((i) =>
       `<div class="item" data-id="${i.id}"><div class="item-l"><span>${marcar(i.titulo)}</span>` +
       (i.trecho ? `<span class="trecho"><i>${esc(i.onde)}:</i> ${marcar(i.trecho)}</span>` : "") +
-      `</div><span class="d">${i.criado.slice(8, 10)}/${i.criado.slice(5, 7)}${i.criado.slice(0, 4) !== String(new Date().getFullYear()) ? "/" + i.criado.slice(2, 4) : ""}${i.tem_ata ? " ✓" : ""}</span></div>`).join("")).join("")
+      `</div><span class="item-dir"><span class="d">${dataCurta(i.criado)}${i.tem_ata ? " ✓" : ""}</span>` +
+      `<button class="lixo" title="Apagar (vai para a Lixeira)">🗑</button></span></div>`).join("")).join("")
     : `<p class="dica">Nada encontrado.</p>`;
   $("#lista-hist").querySelectorAll(".item").forEach((el) => (el.onclick = () => abrir(el.dataset.id)));
+  $("#lista-hist").querySelectorAll(".lixo").forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    const el = b.closest(".item");
+    apagar(el.dataset.id, el.querySelector(".item-l span").textContent);
+  }));
 }
+const dataCurta = (c) => `${c.slice(8, 10)}/${c.slice(5, 7)}${c.slice(0, 4) !== String(new Date().getFullYear()) ? "/" + c.slice(2, 4) : ""}`;
+
+// ---------- lixeira ----------
+async function apagar(id, titulo) {
+  if (!confirm(`Apagar "${titulo || "Sem título"}"?\n\nVai para a Lixeira (no fim da lista), de onde dá para recuperar.`)) return;
+  try {
+    if (id === rid) { await salvarNotasAgora(); await salvarAtaAgora(); }
+    await api(`/api/reunioes/${id}`, { method: "DELETE" });
+  } catch (e) { alert(e.message); return; }
+  if (id === rid) { // apagou a que estava aberta: abre a mais recente, ou começa uma nova
+    rid = null;
+    const resto = await api("/api/reunioes");
+    if (resto.length) await abrir(resto[0].id); else await nova();
+    $("#hist").hidden = false;
+  }
+  await hist();
+  carregarAssuntos();
+}
+async function lixeira() {
+  const itens = await api("/api/lixeira");
+  $("#btn-esvaziar").disabled = !itens.length;
+  $("#lista-lixeira").innerHTML = itens.length ? itens.map((i) =>
+    `<div class="item" data-id="${esc(i.id)}"><div class="item-l"><span>${esc(i.titulo || "Sem título")}</span>` +
+    `<span class="trecho">${esc(i.assunto || "Sem assunto")} · apagada em ${dataCurta(i.apagada_em || "")}</span></div>` +
+    `<span class="item-dir"><span class="d">${dataCurta(i.criado)}</span><button class="mini restaurar">Recuperar</button></span></div>`).join("")
+    : `<p class="dica">A lixeira está vazia.</p>`;
+  $("#lista-lixeira").querySelectorAll(".restaurar").forEach((b) => (b.onclick = async () => {
+    try {
+      const { id } = await api(`/api/lixeira/${encodeURIComponent(b.closest(".item").dataset.id)}/restaurar`, { method: "POST" });
+      $("#lixeira").hidden = true;
+      await abrir(id);
+      carregarAssuntos();
+    } catch (e) { alert(e.message); }
+  }));
+}
+$("#btn-lixeira").onclick = async () => { await lixeira(); $("#lixeira").hidden = false; };
+$("#btn-esvaziar").onclick = async () => {
+  const n = $("#lista-lixeira").querySelectorAll(".item").length;
+  if (!confirm(`Apagar de vez ${n === 1 ? "1 anotação" : n + " anotações"} da lixeira?\n\nIsso leva junto áudio, transcrição e ata, e NÃO dá para desfazer.`)) return;
+  try { await api("/api/lixeira", { method: "DELETE" }); } catch (e) { alert(e.message); }
+  await lixeira();
+};
 async function carregarAssuntos() {
   const as = await api("/api/assuntos");
   $("#lista-assuntos").innerHTML = as.map((a) => `<option value="${esc(a)}">`).join("");

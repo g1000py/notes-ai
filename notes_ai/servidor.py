@@ -165,6 +165,53 @@ def perguntar(rid: str, q: Pergunta):
     return {"itens": storage.add_rascunho(rid, pergunta, resposta)}
 
 
+# ---------------- lixeira ----------------
+
+@app.delete("/api/reunioes/{rid}")
+def apagar(rid: str):
+    _p(rid)
+    if gravador.gravando and gravador.rid == rid:
+        raise HTTPException(409, "pare a gravação antes de apagar")
+    if _trabalhos.get(rid, {}).get("etapa") not in (None, "pronto"):
+        raise HTTPException(409, "espere o Organizar terminar antes de apagar")
+    try:
+        storage.apagar(rid)
+    except OSError as e:  # Windows: algum arquivo aberto (ex.: trecho de áudio tocando)
+        log.error("apagar falhou: errno %s", e.errno)
+        raise HTTPException(409, "não consegui mover para a lixeira agora. Tente de novo em instantes")
+    _trabalhos.pop(rid, None)
+    log.info("reunião movida para a lixeira")
+    return {"ok": True}
+
+
+@app.get("/api/lixeira")
+def ver_lixeira():
+    return storage.listar_lixeira()
+
+
+@app.post("/api/lixeira/{lid}/restaurar")
+def restaurar(lid: str):
+    try:
+        rid = storage.restaurar(lid)
+    except FileNotFoundError:
+        raise HTTPException(404, "não está na lixeira")
+    except FileExistsError:
+        raise HTTPException(409, "já existe uma reunião com esse nome")
+    log.info("reunião restaurada da lixeira")
+    return {"id": rid}
+
+
+@app.delete("/api/lixeira")
+def esvaziar():
+    try:
+        n = storage.esvaziar_lixeira()
+    except OSError as e:
+        log.error("esvaziar lixeira falhou: errno %s", e.errno)
+        raise HTTPException(409, "não consegui esvaziar tudo. Feche o que estiver aberto e tente de novo")
+    log.info("lixeira esvaziada: %d reuniões", n)
+    return {"apagadas": n}
+
+
 # ---------------- gravação ----------------
 
 @app.post("/api/reunioes/{rid}/gravar")
