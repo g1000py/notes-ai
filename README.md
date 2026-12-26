@@ -14,7 +14,7 @@ Bloco de notas discreto para reuniões. Visualmente não tem nada de IA: a IA s�
 - **Organizar**, em duas etapas:
   1. *Rápida*: ata feita só das anotações, em ~20 s.
   2. *Completa*: transcrição local (Whisper) separada por voz (sherpa-onnx), seguida da ata com o áudio. Roda em segundo plano.
-- **Quem é quem**: ouvir um trecho de cada falante e dar nome. A IA sugere os nomes pelo contexto.
+- **Quem é quem**: ouvir um trecho de cada falante e dar nome. A IA sugere os nomes pelo contexto. Se a separação dividir uma pessoa em duas vozes, "é a mesma que…" junta as duas (dar o mesmo nome também junta).
 - **Ctrl+Espaço** alterna entre Notas e Rascunho.
 
 ## Como funciona

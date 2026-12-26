@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 from html import escape
 import json
+import re
 import threading
 import time
 import traceback
@@ -379,10 +380,70 @@ def trecho(rid: str, falante: str):
     return Response(buf.getvalue(), media_type="audio/wav")
 
 
+def _num(rotulo: str) -> int:
+    m = re.search(r"(\d+)$", rotulo)
+    return int(m.group(1)) if m else 10**6
+
+
+def _juntar(rid: str, de: str, para: str) -> None:
+    """A separação de vozes às vezes divide uma pessoa em duas. Junta 'de' em 'para'."""
+    falas = [transcricao.Fala(**f) for f in json.loads(storage.ler(rid, "transcricao.json", "[]"))]
+    juntas: list[transcricao.Fala] = []
+    for f in falas:
+        if f.falante == de:
+            f.falante = para
+        if juntas and juntas[-1].falante == f.falante:  # falas seguidas da mesma pessoa viram uma
+            juntas[-1].texto = f"{juntas[-1].texto} {f.texto}".strip()
+            juntas[-1].fim = f.fim
+        else:
+            juntas.append(f)
+    storage.escrever(rid, "transcricao.json", json.dumps([f.__dict__ for f in juntas], ensure_ascii=False, indent=1))
+
+    padrao = re.compile(rf"\b{re.escape(de)}(?!\d)")
+    for nome in ("ata_bruta.md", "ata.md"):
+        txt = storage.ler(rid, nome)
+        if txt:
+            storage.escrever(rid, nome, padrao.sub(para, txt))
+
+    m = storage.meta(rid)
+    for chave in ("falantes", "sugestoes"):
+        d = dict(m.get(chave, {}))
+        if de in d:
+            d.setdefault(para, d[de])  # se só o que sumiu tinha nome, o nome passa adiante
+            del d[de]
+        m[chave] = d
+    storage.salvar_meta(rid, falantes=m["falantes"], sugestoes=m["sugestoes"])
+    log.info("falantes juntados (%d trechos restantes)", len(juntas))
+
+
+class Juntar(BaseModel):
+    de: str
+    para: str
+
+
+@app.post("/api/reunioes/{rid}/juntar")
+def juntar(rid: str, j: Juntar):
+    _p(rid)
+    if j.de == j.para:
+        raise HTTPException(400, "escolha outra pessoa")
+    _juntar(rid, j.de, j.para)
+    _regerar_com_nomes(rid)
+    return {"ok": True}
+
+
 @app.put("/api/reunioes/{rid}/falantes")
 def nomear(rid: str, nomes: dict[str, str]):
     _p(rid)
-    storage.salvar_meta(rid, falantes={k: v.strip() for k, v in nomes.items() if v.strip()})
+    nomes = {k: v.strip() for k, v in nomes.items() if v.strip()}
+    # Mesmo nome em dois falantes = é a mesma pessoa: junta no de menor número.
+    por_nome: dict[str, str] = {}
+    for rot in sorted(nomes, key=_num):
+        chave = nomes[rot].casefold()
+        if chave in por_nome:
+            _juntar(rid, rot, por_nome[chave])
+        else:
+            por_nome[chave] = rot
+    storage.salvar_meta(rid, falantes={rot: nomes[rot] for rot in por_nome.values()})
     _regerar_com_nomes(rid)
     return {"ok": True}
 

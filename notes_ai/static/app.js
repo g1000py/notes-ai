@@ -181,27 +181,49 @@ $("#btn-copiar").onclick = async () => {
 };
 
 // ---------- quem é quem ----------
-$("#btn-quem").onclick = async () => {
+async function desenharFalantes() {
   const box = $("#falantes");
-  if (!box.hidden) { box.hidden = true; return; }
   const lista = await api(`/api/reunioes/${rid}/falantes`);
-  box.innerHTML = lista.map((f) => `
+  const curto = (r) => r.replace("Falante ", "F");
+  box.innerHTML = `<p class="dica" style="margin:0 0 4px">Ouça cada voz (▶) e dê o nome. Se a mesma pessoa aparecer duas vezes, use "é a mesma que…" ou dê o mesmo nome.</p>` +
+    lista.map((f) => `
     <div class="fal">
-      <span><button data-ouvir="${esc(f.falante)}" title="ouvir">▶</button>${esc(f.falante.replace("Falante ", "F"))} · ${f.pct}%</span>
+      <span><button data-ouvir="${esc(f.falante)}" title="ouvir">▶</button>${esc(curto(f.falante))} · ${f.pct}%</span>
       <span class="ex" title="${esc(f.exemplo)}">${esc(f.exemplo)}</span>
       <input data-f="${esc(f.falante)}" value="${esc(f.nome)}" placeholder="${esc(f.sugestao || "nome")}">
+      <select data-juntar="${esc(f.falante)}" title="Juntar com outra voz que é a mesma pessoa">
+        <option value="">é a mesma que…</option>
+        ${lista.filter((o) => o.falante !== f.falante).map((o) => `<option value="${esc(o.falante)}">${esc(o.nome || curto(o.falante))}</option>`).join("")}
+      </select>
     </div>`).join("") + `<div style="text-align:right;padding-top:4px"><button id="aplicar-nomes" class="mini">Aplicar</button></div>`;
   box.hidden = false;
   box.querySelectorAll("[data-ouvir]").forEach((b) => (b.onclick = () =>
     new Audio(`/api/reunioes/${rid}/trecho/${encodeURIComponent(b.dataset.ouvir)}`).play()));
-  $("#aplicar-nomes").onclick = async () => {
+  const lerNomes = () => {
     const nomes = {};
     box.querySelectorAll("input[data-f]").forEach((i) => (nomes[i.dataset.f] = i.value.trim() || ""));
-    await api(`/api/reunioes/${rid}/falantes`, { method: "PUT", body: nomes });
+    return nomes;
+  };
+  box.querySelectorAll("select[data-juntar]").forEach((s) => (s.onchange = async () => {
+    if (!s.value) return;
+    // guarda os nomes já digitados antes de juntar, para não perder
+    await api(`/api/reunioes/${rid}/falantes`, { method: "PUT", body: lerNomes() });
+    await api(`/api/reunioes/${rid}/juntar`, { method: "POST", body: { de: s.dataset.juntar, para: s.value } });
+    await atualizarRes(false);
+    await desenharFalantes();
+    status("vozes juntadas");
+  }));
+  $("#aplicar-nomes").onclick = async () => {
+    await api(`/api/reunioes/${rid}/falantes`, { method: "PUT", body: lerNomes() });
     box.hidden = true;
     await abrir(rid);
     aba("resultado");
   };
+}
+$("#btn-quem").onclick = async () => {
+  const box = $("#falantes");
+  if (!box.hidden) { box.hidden = true; return; }
+  await desenharFalantes();
 };
 
 // ---------- gravar / organizar ----------

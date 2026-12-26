@@ -71,7 +71,12 @@ def main() -> None:
     if webview and "--navegador" not in sys.argv:
         webview.create_window(cfg["nome_janela"], url, width=440, height=620, min_size=(340, 400),
                               on_top=bool(cfg["sempre_no_topo"]))
-        webview.start()
+        # Ícone da janela e da barra de tarefas (sem isso o Windows mostra o ícone do Python)
+        icone = config.APP_DIR / "static" / ("logo.ico" if sys.platform == "win32" else "logo.png")
+        try:
+            webview.start(icon=str(icone))
+        except TypeError:  # pywebview antigo, sem o parâmetro icon
+            webview.start()
     else:
         _janela_navegador(url)
         if not ja_rodando:

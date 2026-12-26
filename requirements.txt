@@ -7,4 +7,4 @@ faster-whisper
 # av 16+ quebra faster_whisper.decode_audio (visto em 23/12/2026)
 av<16
 sherpa-onnx
-pywebview; sys_platform == "win32"
+pywebview>=5; sys_platform == "win32"
