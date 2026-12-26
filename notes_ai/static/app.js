@@ -74,7 +74,14 @@ window.addEventListener("beforeunload", () => {
 });
 
 // editor do Resultado: salva na ata que está aberta (rápida ou completa)
-let ataTimer = null;
+let ataTimer = null, ataPendente = null;
+async function salvarAtaAgora() {
+  clearTimeout(ataTimer);
+  if (!ataPendente) return;
+  const { alvo, v, md } = ataPendente;
+  ataPendente = null;
+  await api(`/api/reunioes/${alvo}/ata`, { method: "PUT", body: { vista: v, texto: md } });
+}
 const editorRes = Editor.iniciar($("#conteudo-res"), (md) => {
   if (vista === "transc") return;
   const v = vista, alvo = rid;
@@ -82,8 +89,10 @@ const editorRes = Editor.iniciar($("#conteudo-res"), (md) => {
   dados.meta[v === "rapida" ? "rapida_editada" : "ata_editada"] = true;
   renderizado = `${alvo}|${v}|${md}`;
   $("#res-editada").hidden = false;
+  if (dados.publicacao?.revisao) { dados.publicacao.mudou_depois = true; desenharPublicacao(); }
   clearTimeout(ataTimer);
-  ataTimer = setTimeout(() => api(`/api/reunioes/${alvo}/ata`, { method: "PUT", body: { vista: v, texto: md } }), 600);
+  ataPendente = { alvo, v, md };
+  ataTimer = setTimeout(salvarAtaAgora, 600);
 });
 
 document.querySelectorAll(".ferramentas button").forEach((b) => {
@@ -164,6 +173,7 @@ function desenharResultado() {
   const editavel = vista !== "transc";
   $("#ferr-res").hidden = !editavel;
   $("#res-editada").hidden = !(editavel && dados.meta[vista === "rapida" ? "rapida_editada" : "ata_editada"]);
+  desenharPublicacao();
   const chave = `${rid}|${vista}|${t}`;
   if (chave === renderizado) return; // nada mudou: não mexe (não perde o cursor de quem está editando)
   renderizado = chave;
@@ -175,6 +185,36 @@ let renderizado = "";
 $("#v-rapida").onclick = () => { vista = "rapida"; desenharResultado(); };
 $("#v-completa").onclick = () => { vista = "completa"; desenharResultado(); };
 $("#v-transc").onclick = () => { vista = "transc"; desenharResultado(); };
+// ---------- finalizar (enviar a ata revisada para a pasta do projeto) ----------
+function desenharPublicacao() {
+  const p = dados.publicacao || {};
+  const pronto = p.habilitada && (dados.ata || dados.ata_rapida);
+  $("#btn-finalizar").hidden = !pronto;
+  $("#btn-finalizar").textContent = p.revisao && p.mudou_depois ? "Finalizar de novo" : "Finalizar";
+  const e = $("#pub-estado");
+  e.hidden = !(pronto && p.revisao);
+  e.textContent = p.revisao ? `finalizada (versão ${p.revisao})${p.mudou_depois ? " · alterada depois" : ""}` : "";
+}
+$("#btn-finalizar").onclick = async () => {
+  const p = dados.publicacao;
+  if (p.revisao && !p.mudou_depois) { status(`a versão ${p.revisao} já está na pasta ${p.pasta}`); return; }
+  const fica = ["áudio", "rascunho"];
+  if (!p.inclui.includes("anotações")) fica.push("anotações");
+  if (!p.inclui.includes("transcrição")) fica.push("transcrição");
+  const msg = `Compartilhar a ata revisada com a pasta "${p.pasta}"?\n\n` +
+    `Vai: ${p.inclui.join(", ")}.\nFica só no computador: ${fica.join(", ")}.` +
+    (p.revisao ? `\n\nA versão ${p.revisao} continua lá; esta será a versão ${p.revisao + 1}.` : "");
+  if (!confirm(msg)) return;
+  await salvarAtaAgora(); // garante que a última edição entra
+  $("#btn-finalizar").disabled = true;
+  try {
+    const r = await api(`/api/reunioes/${rid}/finalizar`, { method: "POST" });
+    dados.publicacao = r.publicacao;
+    desenharPublicacao();
+    status(`finalizada: versão ${r.revisao} enviada para a pasta ${r.publicacao.pasta}`);
+  } catch (err) { status(err.message, true); }
+  finally { $("#btn-finalizar").disabled = false; }
+};
 $("#btn-copiar").onclick = async () => {
   await navigator.clipboard.writeText(textoVista());
   status("copiado");
@@ -294,7 +334,7 @@ async function atualizarRes(mudarAba) {
   const d = await api(`/api/reunioes/${rid}`);
   const novaCompleta = d.ata && d.ata !== dados.ata;
   const novaRapida = d.ata_rapida && d.ata_rapida !== dados.ata_rapida;
-  Object.assign(dados, { ata: d.ata, ata_rapida: d.ata_rapida, transcricao: d.transcricao, meta: d.meta });
+  Object.assign(dados, { ata: d.ata, ata_rapida: d.ata_rapida, transcricao: d.transcricao, meta: d.meta, publicacao: d.publicacao });
   if (novaCompleta) vista = "completa"; else if (novaRapida) vista = "rapida";
   desenharResultado();
   if ((novaCompleta || novaRapida) && (mudarAba || novaRapida)) aba("resultado");

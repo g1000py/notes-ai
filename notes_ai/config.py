@@ -42,6 +42,11 @@ PADRAO = {
     "sempre_no_topo": False,
     # Nome no título da janela e na barra de tarefas. Para ninguém desconfiar, use algo neutro como "Notas".
     "nome_janela": "Notes AI",
+    # Finalizar: pasta compartilhada para onde vai a ata revisada (ex.: uma pasta do Google Drive
+    # para computador). Vazio = desligado. Quem sobe para a nuvem é o programa da pasta.
+    "pasta_publicacao": "",
+    "publicar_notas": False,
+    "publicar_transcricao": False,
     "porta": 8765,
 }
 

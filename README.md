@@ -15,6 +15,7 @@ Bloco de notas discreto para reuniões. Visualmente não tem nada de IA: a IA s�
   1. *Rápida*: ata feita só das anotações, em ~20 s.
   2. *Completa*: transcrição local (Whisper) separada por voz (sherpa-onnx), seguida da ata com o áudio. Roda em segundo plano.
 - **Quem é quem**: ouvir um trecho de cada falante e dar nome. A IA sugere os nomes pelo contexto. Se a separação dividir uma pessoa em duas vozes, "é a mesma que…" junta as duas (dar o mesmo nome também junta).
+- **Finalizar** (opcional): depois de revisar, envia a ata para uma pasta compartilhada (ex.: uma pasta do Google Drive para computador, lida pelo RAG ou pelo projeto do ChatGPT). Detalhes em "Finalizar e compartilhar".
 - **Ctrl+Espaço** alterna entre Notas e Rascunho.
 
 ## Como funciona
@@ -83,6 +84,22 @@ Depois, para atualizar, é só pedir **"sincroniza"** ao mesmo agente.
    O instalador cria o atalho **Notes AI** na área de trabalho.
 4. Editar `%APPDATA%\NotesAI\config.json` e apontar `pasta_projeto` para a pasta do projeto do Codex.
 5. Configurações > Privacidade > Microfone: liberar "aplicativos da área de trabalho".
+
+## Finalizar e compartilhar (opcional)
+
+Desligado por padrão. Para ligar, aponte `pasta_publicacao` no `config.json` para uma pasta que já sincroniza sozinha (Google Drive para computador, OneDrive, Dropbox...):
+
+```json
+"pasta_publicacao": "G:\\Meu Drive\\Projeto\\atas",
+"publicar_notas": false,
+"publicar_transcricao": false
+```
+
+- Aparece o botão **Finalizar** no Resultado. Ele pede confirmação dizendo o que vai e o que fica no computador.
+- Vai só a ata, com um cabeçalho (título, assunto, data, revisão, id), no arquivo `AAAA-MM-DD_titulo_revN.md`. Anotações e transcrição só vão se o config pedir. Áudio e rascunho nunca vão.
+- **Nada é sobrescrito.** Mudou a ata e finalizou de novo: vira uma versão nova (`rev2`), e a anterior continua lá. Clicar de novo sem mudar nada não cria arquivo repetido.
+- O arquivo aparece de uma vez (gravação temporária e depois renomeia), então a sincronização nunca pega um arquivo pela metade.
+- **Quem sobe para a nuvem é o programa da pasta, não o Notes AI.** Por isso o app mostra "finalizada", e não "sincronizada". Funciona sem internet: o Drive envia quando a conexão voltar.
 
 ## Problemas
 

@@ -40,6 +40,7 @@ Funciona com qualquer agente que rode comandos (Codex, Claude Code, Gemini CLI..
    - **Qual IA responde?** Ofereça só os CLIs que estão logados nesta máquina. Recomende o que você mesmo é, se estiver na lista (`codex`, `claude` ou `gemini`).
    - **Ícone na área de trabalho?** Recomende "sim".
    - **Nome na janela:** "Notes AI" ou algo discreto como "Notas"? Explique que o nome aparece na barra de tarefas e que o app foi pensado para quem não quer que vejam que é IA.
+   - **Enviar as atas finalizadas para alguma pasta?** Por exemplo, uma pasta do Google Drive que o RAG ou o projeto do ChatGPT leem. Se sim, qual pasta, e se vão também as anotações e a transcrição (recomende só a ata).
    - **Montar o contexto do projeto?** Ler os arquivos desta pasta e preparar: quem é o usuário, pessoas e siglas frequentes, assuntos. Se a pasta já tem um RAG ou um `AGENTS.md` com contexto, diga que o "Organizar" já usa isso e que este passo só complementa.
 4. **Baixar e instalar**, nos locais padrão (não pergunte, só informe):
    - Windows: `git clone https://github.com/g1000py/notes-ai.git "%LOCALAPPDATA%\NotesAI\app"` e, dentro da pasta, `instalar.bat` (ou `instalar.bat --sem-atalho`).
@@ -47,6 +48,7 @@ Funciona com qualquer agente que rode comandos (Codex, Claude Code, Gemini CLI..
 5. **Gravar as respostas** no `config.json` (Windows `%APPDATA%\NotesAI\`, Linux `~/.config/notes-ai/`; o arquivo é criado na primeira execução, ou rode `python -c "from notes_ai import config; config.carregar()"` dentro da pasta do app):
    - `pasta_projeto` = caminho absoluto da pasta escolhida (se o projeto for um repositório Git, ponha `notes-ai/` no `.gitignore` dele);
    - `motor`, `nome_janela`;
+   - se quis enviar atas: `pasta_publicacao` (caminho absoluto de uma pasta que já existe e já sincroniza sozinha), `publicar_notas` e `publicar_transcricao`. Não crie um serviço próprio de envio: quem sobe os arquivos é o programa da pasta (Drive, OneDrive...);
    - `whisper_modelo` pelo hardware, com a regra do passo 5 de "Sincronizar". Se não for `small`, baixe com `python -m notes_ai.baixar_modelos <modelo>`.
 6. **Contexto do projeto** (se o usuário quis): escreva um resumo curto em `perfil.md` (mesma pasta do `config.json`), seguindo o modelo que já está lá, com 5 a 12 linhas e a seção "Pessoas e siglas". Opcionalmente, adicione siglas a `<pasta_projeto>\notes-ai\glossario.md` no formato `- SIGLA: significado`. **Mostre ao usuário o que vai salvar antes de salvar.** Não copie senhas, dados pessoais sensíveis nem conteúdo confidencial; só o necessário para entender reuniões (nomes, papéis, siglas).
 7. **Microfone (Windows):** lembre o usuário de liberar em Configurações > Privacidade > Microfone > "aplicativos da área de trabalho".

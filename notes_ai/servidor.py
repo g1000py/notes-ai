@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, log as logmod, motores, prompts, storage, transcricao
+from . import config, log as logmod, motores, prompts, publicar, storage, transcricao
 from .log import log
 from .audio import gravador
 
@@ -79,6 +79,7 @@ def abrir(rid: str):
         "rascunho": storage.rascunho(rid), "ata_rapida": storage.ler(rid, "ata_rapida.md"),
         "ata": storage.ler(rid, "ata.md"), "transcricao": storage.ler(rid, "transcricao.md"),
         "tem_audio": (p / "audio.wav").exists(), "trabalho": _trabalhos.get(rid),
+        "publicacao": publicar.estado(rid),
     }
 
 
@@ -446,6 +447,19 @@ def nomear(rid: str, nomes: dict[str, str]):
     storage.salvar_meta(rid, falantes={rot: nomes[rot] for rot in por_nome.values()})
     _regerar_com_nomes(rid)
     return {"ok": True}
+
+
+# ---------------- finalizar ----------------
+
+@app.post("/api/reunioes/{rid}/finalizar")
+def finalizar(rid: str):
+    _p(rid)
+    try:
+        r = publicar.finalizar(rid)
+    except publicar.ErroPublicacao as e:
+        log.error("finalizar falhou: %s", e.codigo)
+        raise HTTPException(400, str(e))
+    return {**r, "publicacao": publicar.estado(rid)}
 
 
 # ---------------- diagnóstico ----------------

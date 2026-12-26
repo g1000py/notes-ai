@@ -59,6 +59,7 @@
       <span class="esp"></span>
       <button id="btn-quem" class="mini" title="Dar nome a cada voz da gravação">Quem é quem</button>
       <button id="btn-copiar" class="mini" title="Copiar para colar no ChatGPT, e-mail etc.">Copiar</button>
+      <button id="btn-finalizar" class="mini" hidden title="Enviar a ata revisada para a pasta do projeto">Finalizar</button>
     </div>
     <div class="ferramentas" data-ed="res" id="ferr-res">
       <button data-cmd="negrito" title="Negrito (Ctrl+B)"><b>B</b></button>
@@ -71,6 +72,7 @@
       <button data-cmd="lista" title="Lista">•</button>
       <button data-cmd="numerada" title="Lista numerada">1.</button>
       <span class="esp"></span>
+      <span id="pub-estado" class="dica" hidden></span>
       <span id="res-editada" class="dica" hidden>editada por você</span>
     </div>
     <div id="falantes" hidden></div>
@@ -110,6 +112,7 @@
     <p><b>Rascunho</b>: para tirar uma dúvida sem sair da tela. Digite uma sigla ou termo (ex.: <i>LOI</i>) e tecle Enter. A resposta aparece embaixo, pequena e em cinza. <b>Ctrl+Espaço</b> alterna entre Notas e Rascunho.</p>
     <p><b>Gravar</b>: grava o áudio da reunião. Se você gravou no celular, use o <b>⤒</b> para trazer o arquivo, ou arraste o arquivo para esta janela.</p>
     <p><b>Organizar</b>: quando quiser, clique. Em segundos aparece a <b>Rápida</b>, feita com as suas anotações. Se tiver áudio, depois chega a <b>Completa</b>, feita com o que foi falado. Ela demora um pouco e roda sozinha.</p>
+    <p><b>Finalizar</b> (se estiver configurado): depois de revisar a ata, envia uma cópia para a pasta do projeto, por exemplo no Google Drive. Se você mudar a ata e finalizar de novo, vai uma versão nova, e a anterior continua lá.</p>
     <p><b>Resultado</b>: pode editar à vontade, como as notas. <b>Quem é quem</b> deixa você ouvir cada voz e dar nome (Falante 1 = João...). <b>Copiar</b> leva o texto para colar no ChatGPT, num e-mail etc.</p>
     <p><b>Assunto</b>: dê o mesmo assunto às reuniões do mesmo fornecedor ou projeto. Elas ficam juntas, e as anteriores ajudam a organizar a próxima.</p>
     <p><b>☰</b> abre todas as anotações, com busca por palavra e por data. <b>☾/☀</b> troca entre escuro e claro.</p>
